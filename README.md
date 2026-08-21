@@ -15,6 +15,10 @@ Pages.
 
 **Live:** https://ceear.github.io/SafeHours/
 
+**Download:** [safehours.html](https://github.com/ceear/SafeHours/releases/latest/download/safehours.html)
+— die Einzeldatei zum aktuellen Stand von `main`, herunterladen und im Browser
+öffnen.
+
 ## Bedienung
 
 **Einheiten.** Das Panel rechts legt mit *+ Einheit* eine Zeile an. Jede Einheit
@@ -182,13 +186,22 @@ gemerkte Ausgangsposition entwerten würde.
 ## Deployment
 
 `.github/workflows/deploy.yml` baut bei jedem Push auf `main` (bzw. `master`),
-lässt die Tests laufen, prüft, dass `dist/` aus genau einer Datei ohne externe
-Referenzen besteht, und veröffentlicht das Ergebnis auf GitHub Pages. Pull
-Requests werden gebaut und getestet, aber nicht veröffentlicht.
+lässt die Tests laufen und prüft, dass `dist/` aus genau einer Datei ohne
+externe Referenzen besteht. Das Ergebnis geht an zwei Ziele:
+
+* **GitHub Pages** — https://ceear.github.io/SafeHours/
+* **Release `latest`** — die gebaute Datei hängt als `safehours.html` an einem
+  fortlaufenden Release. Der Downloadlink bleibt konstant:
+  `https://github.com/ceear/SafeHours/releases/latest/download/safehours.html`.
+  Release und Tag werden bei jedem Lauf neu angelegt, damit der Tag auf dem
+  Commit steht, aus dem die Datei gebaut wurde.
+
+Pull Requests werden gebaut und getestet, aber weder veröffentlicht noch
+released.
 
 Einmalig einzurichten: *Settings → Pages → Build and deployment → Source:
 GitHub Actions*. Danach erscheint jede Änderung an `main` nach etwa einer
-Minute unter https://ceear.github.io/SafeHours/.
+Minute unter der Pages-Adresse.
 
 ## Lizenz
 
