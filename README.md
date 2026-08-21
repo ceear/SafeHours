@@ -1,1 +1,167 @@
 # SafeHours
+
+Wartungsfenster über Zeitzonen planen. Jede **Einheit** (Standort, Team) ist eine
+Zeile, die Achse ist eine sich wiederholende Woche Mo–So mit Stundenauflösung.
+Die Arbeitszeiten jeder Einheit werden aus deren Ortszeit in die Referenzzeitzone
+des Betrachters umgerechnet, sodass sichtbar wird, wo ein Fenster die wenigsten
+Standorte trifft.
+
+Kalenderdaten spielen keine Rolle: die Woche ist generisch und scrollt endlos in
+beide Richtungen — nach Sonntag kommt wieder Montag.
+
+Die Anwendung ist eine einzige, in sich geschlossene HTML-Datei ohne Backend.
+Sie läuft per Doppelklick von der Festplatte (`file://`) genauso wie auf GitHub
+Pages.
+
+**Live:** https://ceear.github.io/SafeHours/
+
+## Bedienung
+
+**Einheiten.** Das Panel rechts legt mit *+ Einheit* eine Zeile an. Jede Einheit
+hat einen Namen, eine Zeitzone und beliebig viele Arbeitszeit-Blöcke
+(*+ Arbeitszeit-Block*). Ein Block besteht aus Beginn, Ende und einer eigenen
+Wochentagsauswahl — Schichten, die nur an bestimmten Tagen gelten, sind damit
+je Block abbildbar. Ein Block mit `end <= start` läuft in den Folgetag
+(`22:00–06:00`). Unterhalb von 1200 px Fensterbreite klappt das Panel
+automatisch auf 56 px ein.
+
+**Referenzzeitzone.** Die Auswahl *Meine Zeitzone* in der Kopfzeile bestimmt,
+in welcher Zeitzone das Raster gelesen wird. Alle Blöcke werden in diese Zone
+umgerechnet.
+
+**Fenster setzen.** Ein Klick auf die Fensterspur oder auf die Betroffen-Zeile
+setzt das Wartungsfenster auf die angeklickte Stunde; das Band lässt sich
+außerdem ziehen. Die Fensterdauer wird in der Kopfzeile in Stunden angegeben
+(1 bis 72).
+
+**Betroffen-Zeile.** Unter dem Raster steht je Stunde die Anzahl der Einheiten,
+die zu dieser Stunde arbeiten. Die Zusammenfassung nennt Lage, Dauer und die
+Zahl der vom aktuellen Fenster betroffenen Einheiten.
+
+**Vorschläge.** *Beste Fenster der Woche* zeigt drei Startzeiten mit der
+geringsten Betroffenheit bei der eingestellten Dauer. Die Vorschläge halten
+zueinander mindestens die Fensterdauer Abstand, beschreiben also verschiedene
+ruhige Phasen. Ein Klick übernimmt einen Vorschlag.
+
+**Scrollen.** Das Raster scrollt horizontal endlos in beide Richtungen. Die
+Label-Spalte bleibt stehen.
+
+## Speichern und Teilen
+
+Der vollständige Planungszustand steckt im Fragment der Adresse. Es gibt keine
+Datenbank, kein Konto und keinen Browser-Speicher.
+
+* **Link kopieren** legt den Plan als Fragment an die Adresse
+  (`…/SafeHours/#MX5FdXJvcGUv…`). Wer den Link öffnet, sieht denselben Plan
+  inklusive Fensterlage und -dauer.
+* Die Adresse aktualisiert sich beim Arbeiten entprellt per
+  `history.replaceState`; Lesezeichen und Neuladen funktionieren dadurch.
+* **Export** schreibt eine `safehours.json`, **Import** liest sie wieder ein.
+
+Das Fragment einer URL wird clientseitig aufgelöst und vom Browser nicht
+mitgesendet; die Seite selbst stellt zur Laufzeit keine Netzwerkanfragen
+(durchgesetzt per Content-Security-Policy mit `connect-src 'none'`). Der Plan
+steckt damit vollständig im Link — wer den Link hat, hat die Daten. Die
+base64url-Kodierung hält Namen aus der Klartext-Anzeige der Adresszeile heraus
+und ist keine Verschlüsselung.
+
+### Format des Fragments
+
+Vor der base64url-Kodierung:
+
+```
+1~<refTz>~<winDur>~<winStart>~<panelOpen>~<unit>;<unit>;…
+unit  := <name>|<tz>|<block>,<block>,…
+block := HHMM-HHMM-<tagesmaske>        Bit 0 = Montag … Bit 6 = Sonntag
+```
+
+Vier Einheiten ergeben rund 300 Zeichen. Beim Einlesen wird jedes Feld geprüft:
+unbekannte Zeitzonen fallen auf `UTC` zurück, `winDur` wird auf 1…72 geklemmt,
+kaputte Blöcke werden verworfen.
+
+## Entwicklung
+
+```bash
+npm install
+npm run dev      # Entwicklungsserver
+npm test         # Fachlogik-Tests (Vitest), 50 Tests
+npm run build    # -> dist/index.html, eine einzelne Datei
+```
+
+Vite + React + TypeScript, gebaut mit `vite-plugin-singlefile` zu genau einer
+`dist/index.html`. React ist die einzige Laufzeit-Abhängigkeit.
+
+```
+src/
+  domain/            reine Fachlogik, kein DOM, kein React
+    constants.ts     Geometrie, Wochentage, Zeitzonenliste, Farbpalette
+    time.ts          tzOffsetMin, utcFrom, Datums- und Formathelfer
+    model.ts         Typen (Unit, Block, PlannerState)
+    planning.ts      buildSpans, isBusy, hourCounts, unitAffected, suggestWindows
+    urlState.ts      Kodierung des Plans für URL-Fragment und JSON-Datei
+    __tests__/       Tests
+  ui/
+    tokens.ts        Design-Tokens (Farben, Schriftgrößen, Radien)
+    TimelineGrid.tsx Kopfzeilen, Fensterspur, Einheiten-Zeilen, Betroffen-Zeile
+    UnitsPanel.tsx   rechtes Panel inkl. 24-Stunden-Zeitfeld
+  App.tsx            Zustand, abgeleitete Werte, Scroll-Loop, Drag, Datenaktionen
+```
+
+`src/domain` ist ohne Browser testbar, `src/ui` enthält keine Fachlogik.
+
+### Fachlogik
+
+**Woche.** `origin` ist der UTC-Zeitpunkt von Montag 00:00 in der
+Referenzzeitzone. Jede Stunde der Woche ist eine Zahl 0…167; `wrap()` faltet
+beliebige Werte darauf zurück. `MONDAY = "2026-08-17"` ist ein beliebiger
+Montag und dient ausschließlich als Anker, an dem `Intl` die DST-Offsets
+auflöst. Die Zeitzonen-Umrechnung nutzt `Intl` ohne weitere Bibliothek.
+
+**Spans.** `buildSpans` iteriert die Tagesoffsets 0…6; die benachbarte
+gerenderte Wochenkopie zeichnet den Überhang an der Wochennaht bereits. Ein
+Block mit `end <= start` reicht über 168 hinaus.
+
+**Belegung.** `isBusy` prüft `t − 168`, `t` und `t + 168`, damit ein Span über
+einer Wochennaht von beiden Seiten gesehen wird. Aufrufer übergeben
+`Stunde + 0.5`, testen also die Mitte des Stundenkorbs.
+
+**Vorschläge.** Für jede Startstunde wird die Summe der betroffenen Einheiten
+über die Fensterdauer gebildet, aufsteigend sortiert (bei Gleichstand gewinnt
+die frühere Stunde) und gierig ausgewählt, wobei zwischen zwei Vorschlägen
+mindestens `winDur` Stunden zirkulärer Abstand liegen.
+
+### Geometrie
+
+Die Werte in `src/domain/constants.ts` bilden den Rasterkontrakt:
+
+| Größe | Wert |
+|---|---|
+| `COLW` — eine Stunde | 26 px |
+| `LEFT` — Label-Spalte | 186 px, `box-sizing: border-box` auf jeder Label-Zelle |
+| `WEEK` | 168 Stunden |
+| `COPIES` | 5 gerenderte Wochenkopien |
+| `WPX` | 4368 px pro Woche |
+| Canvas | 186 + 5 × 4368 = 22026 px |
+
+Die Stundenlinien sind ein `repeating-linear-gradient` statt DOM-Knoten.
+
+**Endlos-Scroll.** Fünf identische Wochenkopien; bei jedem Scroll-Event
+(gedrosselt per `requestAnimationFrame`) wird `scrollLeft` um genau eine Woche
+verschoben, sobald es über `3 × WPX` steigt oder unter `WPX` fällt. Weil die
+Kopien identisch sind, ist der Sprung unsichtbar. Startposition:
+`2 × WPX + winStart × COLW − 120`.
+
+## Deployment
+
+`.github/workflows/deploy.yml` baut bei jedem Push auf `main` (bzw. `master`),
+lässt die Tests laufen, prüft, dass `dist/` aus genau einer Datei ohne externe
+Referenzen besteht, und veröffentlicht das Ergebnis auf GitHub Pages. Pull
+Requests werden gebaut und getestet, aber nicht veröffentlicht.
+
+Einmalig einzurichten: *Settings → Pages → Build and deployment → Source:
+GitHub Actions*. Danach erscheint jede Änderung an `main` nach etwa einer
+Minute unter https://ceear.github.io/SafeHours/.
+
+## Lizenz
+
+MIT — siehe [LICENSE](LICENSE).

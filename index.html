@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!--
+      The page makes no network requests at all: no fonts, no CDN, no analytics,
+      no telemetry. connect-src 'none' turns that into an enforced guarantee, so
+      the plan carried in the URL fragment cannot leave the browser.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light" />
+    <title>SafeHours – Planungsübersicht Arbeitszeiten</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #f6f7f9;
+        color: #14181f;
+        font-family: ui-sans-serif, system-ui, "Segoe UI", Helvetica, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: #1f6feb;
+      }
+      a:hover {
+        color: #14509e;
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

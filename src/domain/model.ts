@@ -1,0 +1,57 @@
+/** A work block belongs to a unit, but carries its OWN weekday selection. */
+export type Block = {
+  /** "HH:MM" in the unit's local time. */
+  start: string;
+  /** "HH:MM" in the unit's local time. `end <= start` means it runs past midnight. */
+  end: string;
+  /** 0 = Monday … 6 = Sunday. */
+  days: number[];
+};
+
+export type Unit = {
+  id: number;
+  name: string;
+  /** IANA timezone identifier. */
+  tz: string;
+  blocks: Block[];
+};
+
+export type PlannerState = {
+  /** The viewer's reference timezone; the grid axis is expressed in it. */
+  refTz: string;
+  /** Maintenance window length in whole hours, 1…72. */
+  winDur: number;
+  /** Window start as a week hour, 0…167 (0 = Monday 00:00 in refTz). */
+  winStart: number;
+  panelOpen: boolean;
+  units: Unit[];
+};
+
+export const DEFAULT_BLOCK: Block = { start: "09:00", end: "17:00", days: [0, 1, 2, 3, 4] };
+
+/**
+ * The four units from the design reference. Not loaded at startup (the app
+ * starts empty); kept as a fixture for tests and manual checks.
+ */
+export const SEED_UNITS: Unit[] = [
+  {
+    id: 1,
+    name: "Werk Hamburg",
+    tz: "Europe/Berlin",
+    blocks: [
+      { start: "06:00", end: "22:00", days: [0, 1, 2, 3, 4] },
+      { start: "08:00", end: "14:00", days: [5] },
+    ],
+  },
+  { id: 2, name: "Support Austin", tz: "America/Chicago", blocks: [{ start: "08:00", end: "17:00", days: [0, 1, 2, 3, 4] }] },
+  {
+    id: 3,
+    name: "Hub Singapur",
+    tz: "Asia/Singapore",
+    blocks: [
+      { start: "09:00", end: "18:00", days: [0, 1, 2, 3, 4] },
+      { start: "09:00", end: "12:00", days: [5] },
+    ],
+  },
+  { id: 4, name: "Service Mumbai", tz: "Asia/Kolkata", blocks: [{ start: "09:30", end: "19:00", days: [0, 1, 2, 3, 4] }] },
+];

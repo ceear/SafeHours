@@ -1,0 +1,526 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import {
+  COLW,
+  COPIES,
+  DEFAULT_REF_TZ,
+  HOUR_MS,
+  MAX_DUR,
+  MIN_DUR,
+  PAL,
+  TZS,
+  WD,
+  WEEK,
+  WPX,
+} from "./domain/constants";
+import type { PlannerState, Unit } from "./domain/model";
+import {
+  affectedUnits,
+  buildSpans,
+  hourCounts,
+  originFor,
+  suggestWindows,
+  unitAffected,
+  wrap,
+} from "./domain/planning";
+import { fmtTime } from "./domain/time";
+import { decodeState, encodeState, exportJson, importJson, readLocationState, shareLink } from "./domain/urlState";
+import {
+  CANVAS_WIDTH,
+  GridHeader,
+  ImpactRow,
+  MaintenanceRow,
+  UnitRow,
+  type BlockChip,
+} from "./ui/TimelineGrid";
+import { UnitsPanel } from "./ui/UnitsPanel";
+import { C, accentButton, microLabel, tabular } from "./ui/tokens";
+
+/** Below this width the units panel folds away so the grid keeps its space. */
+const WIDE_AT = 1200;
+
+const isWide = () => typeof window === "undefined" || window.innerWidth >= WIDE_AT;
+
+function initialState(): PlannerState {
+  const fromUrl = readLocationState();
+  const base: PlannerState =
+    fromUrl ?? { refTz: DEFAULT_REF_TZ, winDur: 2, winStart: 22, panelOpen: true, units: [] };
+  return { ...base, panelOpen: base.panelOpen && isWide() };
+}
+
+export default function App() {
+  const [state, setState] = useState<PlannerState>(initialState);
+  const [flash, setFlash] = useState<string>("");
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef(0);
+  const hashRef = useRef<string>("");
+  const wideRef = useRef(isWide());
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const { refTz, winDur, winStart, units } = state;
+
+  /* ---------------- derived state ---------------- */
+
+  const origin = useMemo(() => originFor(refTz), [refTz]);
+  const spans = useMemo(() => buildSpans(units, refTz), [units, refTz]);
+  const counts = useMemo(() => hourCounts(spans, units.length), [spans, units.length]);
+  const picks = useMemo(() => suggestWindows(counts, winDur), [counts, winDur]);
+  const affected = useMemo(
+    () => affectedUnits(spans, units.length, winStart, winDur),
+    [spans, units.length, winStart, winDur],
+  );
+
+  const at = useCallback((hour: number) => origin + wrap(hour) * HOUR_MS, [origin]);
+  const hourLabel = useCallback(
+    (hour: number) => `${WD[Math.floor(wrap(hour) / 24)]} ${fmtTime(refTz, at(hour))}`,
+    [at, refTz],
+  );
+  const spanLabel = useCallback(
+    (hour: number, dur: number) => `${hourLabel(hour)}–${fmtTime(refTz, origin + (wrap(hour) + dur) * HOUR_MS)}`,
+    [hourLabel, origin, refTz],
+  );
+
+  /** Chips per unit, laid out across all five week copies. */
+  const chipsByUnit = useMemo<BlockChip[][]>(
+    () =>
+      units.map((unit, ui) => {
+        const color = PAL[ui % PAL.length];
+        const mine = spans.filter((s) => s.ui === ui);
+        const chips: BlockChip[] = [];
+        for (let k = 0; k < COPIES; k++) {
+          mine.forEach((s, si) => {
+            const a = k * WEEK + s.a;
+            const b = k * WEEK + s.b;
+            if (b <= 0 || a >= COPIES * WEEK) return;
+            const ca = Math.max(0, a);
+            const cb = Math.min(COPIES * WEEK, b);
+            if (cb - ca <= 0.05) return;
+            chips.push({
+              key: `${k}-${si}`,
+              label: s.local,
+              title: `${unit.name} · ${s.local} Ortszeit (${unit.tz})`,
+              style: {
+                position: "absolute",
+                left: ca * COLW + 1,
+                width: (cb - ca) * COLW - 2,
+                top: 11,
+                height: 34,
+                borderRadius: 5,
+                background: `${color}1c`,
+                border: `1px solid ${color}59`,
+                borderLeft: `3px solid ${color}`,
+                display: "flex",
+                alignItems: "center",
+                paddingLeft: 6,
+                fontSize: 10,
+                color: C.textChip,
+                overflow: "hidden",
+                whiteSpace: "nowrap",
+                boxSizing: "border-box",
+              },
+            });
+          });
+        }
+        return chips;
+      }),
+    [spans, units],
+  );
+
+  const summary =
+    `Fenster ${spanLabel(winStart, winDur)} · ` +
+    (affected.size ? `${affected.size} von ${units.length} betroffen` : "keine Einheit betroffen");
+
+  /* ---------------- scrolling ---------------- */
+
+  const goTo = useCallback((weekHour: number) => {
+    const el = scrollRef.current;
+    if (el) el.scrollLeft = 2 * WPX + weekHour * COLW - 120;
+  }, []);
+
+  useEffect(() => {
+    goTo(state.winStart);
+    // Only on mount: afterwards the scroll position belongs to the DOM node.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
+   * The endless week. Five identical copies are rendered; whenever the viewport
+   * drifts past the third or before the second, we shift by exactly one week.
+   * Because the copies are identical the jump is invisible, and Sunday ->
+   * Monday stays continuous in both directions.
+   */
+  const onScroll = useCallback(() => {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      const el = scrollRef.current;
+      if (!el) return;
+      if (el.scrollLeft > 3 * WPX) el.scrollLeft -= WPX;
+      else if (el.scrollLeft < WPX) el.scrollLeft += WPX;
+    });
+  }, []);
+
+  /* ---------------- window placement ---------------- */
+
+  const setWinStart = useCallback((hour: number) => setState((s) => ({ ...s, winStart: wrap(hour) })), []);
+
+  const onTrackDown = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      setWinStart(Math.floor((e.clientX - rect.left) / COLW));
+    },
+    [setWinStart],
+  );
+
+  const onBandDown = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const x0 = e.clientX;
+      const base = winStart;
+      const move = (ev: PointerEvent) => setWinStart(base + Math.round((ev.clientX - x0) / COLW));
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", up);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", up);
+    },
+    [winStart, setWinStart],
+  );
+
+  const pick = useCallback(
+    (hour: number) => {
+      setWinStart(hour);
+      goTo(hour);
+    },
+    [setWinStart, goTo],
+  );
+
+  /* ---------------- units ---------------- */
+
+  const patchUnit = useCallback(
+    (index: number, patch: Partial<Unit>) =>
+      setState((s) => ({ ...s, units: s.units.map((u, k) => (k === index ? { ...u, ...patch } : u)) })),
+    [],
+  );
+  const removeUnit = useCallback(
+    (index: number) => setState((s) => ({ ...s, units: s.units.filter((_, k) => k !== index) })),
+    [],
+  );
+  const addUnit = useCallback(
+    () =>
+      setState((s) => ({
+        ...s,
+        units: [
+          ...s.units,
+          {
+            id: Date.now(),
+            name: "Neue Einheit",
+            tz: s.refTz,
+            blocks: [{ start: "09:00", end: "17:00", days: [0, 1, 2, 3, 4] }],
+          },
+        ],
+      })),
+    [],
+  );
+
+  /* ---------------- URL as the storage layer ---------------- */
+
+  useEffect(() => {
+    const payload = encodeState(state);
+    if (payload === hashRef.current) return;
+    // Keep a pristine URL until there is something worth carrying.
+    if (!state.units.length && !window.location.hash) return;
+    const id = window.setTimeout(() => {
+      hashRef.current = payload;
+      window.history.replaceState(null, "", `#${payload}`);
+    }, 250);
+    return () => window.clearTimeout(id);
+  }, [state]);
+
+  useEffect(() => {
+    const onHash = () => {
+      const payload = window.location.hash.replace(/^#/, "");
+      if (!payload || payload === hashRef.current) return;
+      const next = decodeState(payload);
+      if (!next) return;
+      hashRef.current = payload;
+      setState({ ...next, panelOpen: next.panelOpen && isWide() });
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
+    const onResize = () => {
+      const wide = isWide();
+      if (wide === wideRef.current) return;
+      wideRef.current = wide;
+      setState((s) => ({ ...s, panelOpen: wide }));
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  const say = useCallback((message: string) => {
+    setFlash(message);
+    window.setTimeout(() => setFlash(""), 2200);
+  }, []);
+
+  const copyLink = useCallback(async () => {
+    const link = shareLink(state);
+    try {
+      await navigator.clipboard.writeText(link);
+      say("Link kopiert");
+    } catch {
+      // Clipboard API needs a secure context; fall back to a selection copy.
+      const ta = document.createElement("textarea");
+      ta.value = link;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      say(ok ? "Link kopiert" : "Kopieren nicht möglich");
+    }
+  }, [state, say]);
+
+  const download = useCallback(() => {
+    const blob = new Blob([exportJson(state)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "safehours.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [state]);
+
+  const upload = useCallback(
+    async (file: File | undefined) => {
+      if (!file) return;
+      try {
+        const next = importJson(JSON.parse(await file.text()));
+        if (!next) return say("Datei nicht lesbar");
+        setState({ ...next, panelOpen: next.panelOpen && isWide() });
+        goTo(next.winStart);
+        say("Plan geladen");
+      } catch {
+        say("Datei nicht lesbar");
+      }
+    },
+    [goTo, say],
+  );
+
+  /* ---------------- render ---------------- */
+
+  const field: CSSProperties = { display: "flex", flexDirection: "column", gap: 3 };
+
+  return (
+    <div style={{ height: "100vh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 18,
+          padding: "12px 18px",
+          background: C.surface,
+          borderBottom: `1px solid ${C.border}`,
+          flexWrap: "wrap",
+        }}
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <div style={{ fontSize: 15, fontWeight: 650, letterSpacing: "-0.01em" }}>Planungsübersicht Arbeitszeiten</div>
+          <div style={{ fontSize: 11, color: C.muted }}>Wochenraster Mo–So, endlos scrollbar</div>
+        </div>
+
+        <div style={field}>
+          <div style={microLabel}>Meine Zeitzone</div>
+          <select
+            value={refTz}
+            onChange={(e) => setState((s) => ({ ...s, refTz: e.target.value }))}
+            aria-label="Referenzzeitzone"
+            style={{
+              border: `1px solid ${C.control}`,
+              borderRadius: 6,
+              padding: "5px 8px",
+              background: C.surface,
+              minWidth: 190,
+            }}
+          >
+            {(TZS.includes(refTz) ? TZS : [refTz, ...TZS]).map((tz) => (
+              <option key={tz} value={tz}>
+                {tz}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div style={field}>
+          <div style={microLabel}>Fensterdauer</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <input
+              type="number"
+              step={1}
+              min={MIN_DUR}
+              max={MAX_DUR}
+              value={winDur}
+              onChange={(e) =>
+                setState((s) => ({
+                  ...s,
+                  winDur: Math.max(MIN_DUR, Math.min(MAX_DUR, Math.round(+e.target.value) || MIN_DUR)),
+                }))
+              }
+              aria-label="Fensterdauer in Stunden"
+              style={{
+                width: 56,
+                border: `1px solid ${C.control}`,
+                borderRadius: 6,
+                padding: "5px 6px",
+                textAlign: "center",
+              }}
+            />
+            <span style={{ fontSize: 12, color: C.muted }}>h</span>
+            <button
+              onClick={() => picks.length && pick(picks[0].h)}
+              style={{ ...accentButton, height: 30, padding: "0 10px" }}
+            >
+              Bestes Fenster
+            </button>
+          </div>
+        </div>
+
+        <div style={field}>
+          <div style={microLabel}>Plan</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <button onClick={copyLink} style={{ ...accentButton, height: 30, padding: "0 10px" }} title="Der Link enthält den gesamten Plan im Adress-Fragment">
+              Link kopieren
+            </button>
+            <button onClick={download} style={{ ...accentButton, height: 30, padding: "0 10px" }}>
+              Export
+            </button>
+            <button onClick={() => fileRef.current?.click()} style={{ ...accentButton, height: 30, padding: "0 10px" }}>
+              Import
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={(e) => {
+                void upload(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+              style={{ display: "none" }}
+            />
+            {flash && <span style={{ fontSize: 11, color: C.freeCount }}>{flash}</span>}
+          </div>
+        </div>
+
+        <div style={{ flex: 1 }} />
+        <div style={{ fontSize: 12, color: C.textBody, textAlign: "right", maxWidth: 320 }}>{summary}</div>
+      </div>
+
+      <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            flexDirection: "column",
+            padding: "14px 14px 14px 18px",
+            gap: 8,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <div style={{ ...microLabel, fontSize: 11 }}>Beste Fenster der Woche</div>
+            {picks.map((candidate) => {
+              const hit = affectedUnits(spans, units.length, candidate.h, winDur);
+              return (
+                <button
+                  key={candidate.h}
+                  onClick={() => pick(candidate.h)}
+                  style={{
+                    border: `1px solid ${C.freePillBorder}`,
+                    background: C.freePill,
+                    color: C.freeText,
+                    borderRadius: 999,
+                    padding: "4px 11px",
+                    fontSize: 12,
+                    cursor: "pointer",
+                    display: "flex",
+                    gap: 8,
+                    alignItems: "center",
+                  }}
+                >
+                  <span style={{ ...tabular, fontWeight: 600 }}>{spanLabel(candidate.h, winDur)}</span>
+                  <span style={{ color: C.freeMuted }}>{hit.size === 0 ? "frei" : `${hit.size} betroffen`}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            ref={scrollRef}
+            onScroll={onScroll}
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflow: "auto",
+              border: `1px solid ${C.border}`,
+              borderRadius: 10,
+              background: C.surface,
+              overscrollBehaviorX: "contain",
+            }}
+          >
+            <div style={{ position: "relative", width: CANVAS_WIDTH }}>
+              <GridHeader />
+
+              <MaintenanceRow
+                winStart={winStart}
+                winDur={winDur}
+                label={fmtTime(refTz, at(winStart))}
+                affected={affected.size > 0}
+                onTrackDown={onTrackDown}
+                onBandDown={onBandDown}
+              />
+
+              {units.map((unit, ui) => {
+                const hit = unitAffected(spans, ui, winStart, winDur);
+                return (
+                  <UnitRow
+                    key={unit.id}
+                    name={unit.name}
+                    tz={unit.tz}
+                    hit={hit}
+                    localWindow={
+                      `${fmtTime(unit.tz, at(winStart))}–${fmtTime(unit.tz, origin + (winStart + winDur) * HOUR_MS)}` +
+                      (hit ? " · betroffen" : " · frei")
+                    }
+                    chips={chipsByUnit[ui]}
+                    winStart={winStart}
+                    winDur={winDur}
+                  />
+                );
+              })}
+
+              <ImpactRow counts={counts} unitCount={units.length} onPick={setWinStart} />
+            </div>
+          </div>
+        </div>
+
+        <UnitsPanel
+          units={units}
+          open={state.panelOpen}
+          onToggle={() => setState((s) => ({ ...s, panelOpen: !s.panelOpen }))}
+          onAdd={addUnit}
+          onPatchUnit={patchUnit}
+          onRemoveUnit={removeUnit}
+        />
+      </div>
+    </div>
+  );
+}

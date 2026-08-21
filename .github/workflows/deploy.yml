@@ -1,0 +1,55 @@
+name: Build & Deploy
+
+on:
+  push:
+    # The repository's default branch. Both names are listed so the workflow
+    # runs whether the branch is called master or main.
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Check the build really is one self-contained file
+        run: |
+          test "$(find dist -type f | wc -l)" -eq 1
+          test -f dist/index.html
+          ! grep -qE '<(script|link)[^>]+(src|href)="(https?:)?//' dist/index.html
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: dist
+
+  deploy:
+    # Publishes to https://<owner>.github.io/<repo>/ on every push to the
+    # default branch. Requires Settings -> Pages -> Source = "GitHub Actions".
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
