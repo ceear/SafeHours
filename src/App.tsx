@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import {
-  COLW,
   COPIES,
   DEFAULT_REF_TZ,
+  DEFAULT_ZOOM,
   HOUR_MS,
+  LEFT,
   MAX_DUR,
+  MAX_ZOOM,
   MIN_DUR,
+  MIN_ZOOM,
   PAL,
   TZS,
   WD,
   WEEK,
-  WPX,
 } from "./domain/constants";
 import type { PlannerState, Unit } from "./domain/model";
 import {
@@ -24,18 +26,19 @@ import {
   wrap,
 } from "./domain/planning";
 import { fmtTime } from "./domain/time";
+import { colWidth, fitZoom, stepZoom } from "./domain/zoom";
 import { decodeState, encodeState, exportJson, importJson, readLocationState, shareLink } from "./domain/urlState";
 import {
-  CANVAS_WIDTH,
   GridHeader,
   ImpactRow,
   MaintenanceRow,
   NO_PAN_ATTR,
   UnitRow,
+  canvasWidth,
   type BlockChip,
 } from "./ui/TimelineGrid";
 import { UnitsPanel } from "./ui/UnitsPanel";
-import { C, CONTROL_FONT_SIZE, accentButton, microLabel, tabular } from "./ui/tokens";
+import { C, CONTROL_FONT_SIZE, accentButton, iconButton, microLabel, tabular } from "./ui/tokens";
 
 /** Below this width the units panel folds away so the grid keeps its space. */
 const WIDE_AT = 1200;
@@ -53,6 +56,17 @@ export default function App() {
   const [state, setState] = useState<PlannerState>(initialState);
   const [flash, setFlash] = useState<string>("");
 
+  /**
+   * View zoom. `fitWeek` keeps the level solved for the current width so the
+   * whole week stays visible while the window is resized or the panel folds;
+   * the first press of + or - hands control back to the number. The zoom is a
+   * property of this viewer's screen, not of the plan, so it stays out of the
+   * URL fragment and out of the exported JSON.
+   */
+  const [zoom, setZoom] = useState(DEFAULT_ZOOM);
+  const [fitWeek, setFitWeek] = useState(false);
+  const [trackPx, setTrackPx] = useState(0);
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef(0);
   const hashRef = useRef<string>("");
@@ -60,6 +74,7 @@ export default function App() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const { refTz, winDur, winStart, units } = state;
+  const colw = colWidth(zoom);
 
   /* ---------------- derived state ---------------- */
 
@@ -103,8 +118,9 @@ export default function App() {
               title: `${unit.name} · ${s.local} Ortszeit (${unit.tz})`,
               style: {
                 position: "absolute",
-                left: ca * COLW + 1,
-                width: (cb - ca) * COLW - 2,
+                left: ca * colw + 1,
+                // Zoomed far out the inset would eat the whole chip.
+                width: Math.max(1, (cb - ca) * colw - 2),
                 top: 11,
                 height: 34,
                 borderRadius: 5,
@@ -125,7 +141,7 @@ export default function App() {
         }
         return chips;
       }),
-    [spans, units],
+    [spans, units, colw],
   );
 
   const summary =
@@ -134,10 +150,15 @@ export default function App() {
 
   /* ---------------- scrolling ---------------- */
 
-  const goTo = useCallback((weekHour: number) => {
-    const el = scrollRef.current;
-    if (el) el.scrollLeft = 2 * WPX + weekHour * COLW - 120;
-  }, []);
+  const weekPx = WEEK * colw;
+
+  const goTo = useCallback(
+    (weekHour: number) => {
+      const el = scrollRef.current;
+      if (el) el.scrollLeft = 2 * weekPx + weekHour * colw - 120;
+    },
+    [weekPx, colw],
+  );
 
   useEffect(() => {
     goTo(state.winStart);
@@ -157,10 +178,10 @@ export default function App() {
       rafRef.current = 0;
       const el = scrollRef.current;
       if (!el) return;
-      if (el.scrollLeft > 3 * WPX) el.scrollLeft -= WPX;
-      else if (el.scrollLeft < WPX) el.scrollLeft += WPX;
+      if (el.scrollLeft > 3 * weekPx) el.scrollLeft -= weekPx;
+      else if (el.scrollLeft < weekPx) el.scrollLeft += weekPx;
     });
-  }, []);
+  }, [weekPx]);
 
   /**
    * Mouse gestures for the horizontal week. Both are registered natively rather
@@ -265,6 +286,45 @@ export default function App() {
     };
   }, []);
 
+  /* ---------------- zoom ---------------- */
+
+  // Track width available right now: the viewport minus the sticky label column.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => setTrackPx(Math.max(0, el.clientWidth - LEFT));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+    // Re-measured on unit count too: a vertical scrollbar appearing narrows the
+    // track without changing the element's observed box.
+  }, [units.length]);
+
+  useEffect(() => {
+    if (fitWeek && trackPx > 0) setZoom(fitZoom(trackPx));
+  }, [fitWeek, trackPx]);
+
+  /**
+   * Zooming keeps the hour under the middle of the viewport in place, so the
+   * view widens around what is being looked at instead of jumping to Monday.
+   * Before paint, otherwise the old scroll position shows for one frame.
+   */
+  const lastColw = useRef(colw);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || lastColw.current === colw) return;
+    const centreHour = (el.scrollLeft + el.clientWidth / 2 - LEFT) / lastColw.current;
+    lastColw.current = colw;
+    el.scrollLeft = LEFT + centreHour * colw - el.clientWidth / 2;
+  }, [colw]);
+
+  const zoomBy = useCallback((dir: 1 | -1) => {
+    setFitWeek(false);
+    setZoom((z) => stepZoom(z, dir));
+  }, []);
+
   /* ---------------- window placement ---------------- */
 
   const setWinStart = useCallback((hour: number) => setState((s) => ({ ...s, winStart: wrap(hour) })), []);
@@ -272,9 +332,9 @@ export default function App() {
   const onTrackDown = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
       const rect = e.currentTarget.getBoundingClientRect();
-      setWinStart(Math.floor((e.clientX - rect.left) / COLW));
+      setWinStart(Math.floor((e.clientX - rect.left) / colw));
     },
-    [setWinStart],
+    [setWinStart, colw],
   );
 
   const onBandDown = useCallback(
@@ -283,7 +343,7 @@ export default function App() {
       e.stopPropagation();
       const x0 = e.clientX;
       const base = winStart;
-      const move = (ev: PointerEvent) => setWinStart(base + Math.round((ev.clientX - x0) / COLW));
+      const move = (ev: PointerEvent) => setWinStart(base + Math.round((ev.clientX - x0) / colw));
       const up = () => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
@@ -293,7 +353,7 @@ export default function App() {
       window.addEventListener("pointerup", up);
       window.addEventListener("pointercancel", up);
     },
-    [winStart, setWinStart],
+    [winStart, setWinStart, colw],
   );
 
   const pick = useCallback(
@@ -501,6 +561,61 @@ export default function App() {
         </div>
 
         <div style={field}>
+          <div style={microLabel}>Ansicht</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <button
+              onClick={() => zoomBy(-1)}
+              disabled={zoom <= MIN_ZOOM}
+              title="Verkleinern"
+              aria-label="Verkleinern"
+              style={{ ...iconButton(30, C.control, C.surface, C.textPanel), opacity: zoom <= MIN_ZOOM ? 0.4 : 1 }}
+            >
+              −
+            </button>
+            <span
+              aria-live="polite"
+              style={{ ...tabular, fontSize: CONTROL_FONT_SIZE, color: C.textBody, minWidth: 44, textAlign: "center" }}
+            >
+              {Math.round(zoom)} %
+            </span>
+            <button
+              onClick={() => zoomBy(1)}
+              disabled={zoom >= MAX_ZOOM}
+              title="Vergrößern"
+              aria-label="Vergrößern"
+              style={{ ...iconButton(30, C.control, C.surface, C.textPanel), opacity: zoom >= MAX_ZOOM ? 0.4 : 1 }}
+            >
+              +
+            </button>
+            <button
+              onClick={() => setFitWeek(true)}
+              aria-pressed={fitWeek}
+              title="Die ganze Woche auf die verfügbare Breite legen"
+              style={{
+                ...accentButton,
+                height: 30,
+                padding: "0 10px",
+                background: fitWeek ? C.accent : C.accentFill,
+                color: fitWeek ? C.surface : C.accent,
+              }}
+            >
+              Ganze Woche
+            </button>
+            <button
+              onClick={() => {
+                setFitWeek(false);
+                setZoom(DEFAULT_ZOOM);
+              }}
+              aria-pressed={!fitWeek && zoom === DEFAULT_ZOOM}
+              title="Auf 100 % zurücksetzen"
+              style={{ ...accentButton, height: 30, padding: "0 10px" }}
+            >
+              Standard
+            </button>
+          </div>
+        </div>
+
+        <div style={field}>
           <div style={microLabel}>Plan</div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button onClick={copyLink} style={{ ...accentButton, height: 30, padding: "0 10px" }} title="Der Link enthält den gesamten Plan im Adress-Fragment">
@@ -583,10 +698,11 @@ export default function App() {
               cursor: "grab",
             }}
           >
-            <div style={{ position: "relative", width: CANVAS_WIDTH }}>
-              <GridHeader />
+            <div style={{ position: "relative", width: canvasWidth(colw) }}>
+              <GridHeader colw={colw} />
 
               <MaintenanceRow
+                colw={colw}
                 winStart={winStart}
                 winDur={winDur}
                 label={fmtTime(refTz, at(winStart))}
@@ -600,6 +716,7 @@ export default function App() {
                 return (
                   <UnitRow
                     key={unit.id}
+                    colw={colw}
                     name={unit.name}
                     tz={unit.tz}
                     hit={hit}
@@ -614,7 +731,7 @@ export default function App() {
                 );
               })}
 
-              <ImpactRow counts={counts} unitCount={units.length} onPick={setWinStart} />
+              <ImpactRow colw={colw} counts={counts} unitCount={units.length} onPick={setWinStart} />
             </div>
           </div>
         </div>

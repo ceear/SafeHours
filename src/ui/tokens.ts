@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { COLW, LEFT } from "../domain/constants";
+import { LEFT } from "../domain/constants";
 
 /** Design tokens. Every colour in the UI comes from here. */
 export const C = {
@@ -62,8 +62,19 @@ export const C = {
 
 export const FONT_STACK = 'ui-sans-serif, system-ui, "Segoe UI", Helvetica, sans-serif';
 
-/** Hour grid lines are a repeating background, not 840 DOM nodes per row. */
-export const HOUR_GRID = `repeating-linear-gradient(to right, ${C.hairline} 0 1px, transparent 1px ${COLW}px)`;
+/** Below this an hour column is too narrow to carry its own gridline. */
+const MIN_GRIDLINE_PX = 6;
+
+/**
+ * Hour grid lines are a repeating background, not 840 DOM nodes per row.
+ * Zoomed far out the lines would sit closer together than they are wide and
+ * flood the row, so below MIN_GRIDLINE_PX the day dividers carry the structure
+ * on their own.
+ */
+export const hourGrid = (colw: number) =>
+  colw < MIN_GRIDLINE_PX
+    ? "none"
+    : `repeating-linear-gradient(to right, ${C.hairline} 0 1px, transparent 1px ${colw}px)`;
 
 export const tabular: CSSProperties = { fontVariantNumeric: "tabular-nums" };
 

@@ -1,10 +1,16 @@
 // Geometry — these numbers are the design contract. Changing one of them
 // misaligns the sticky label column against the rows. See README.
-export const COLW = 26; // px per hour
+export const COLW = 26; // px per hour at 100 % zoom
 export const LEFT = 186; // px label column, border-box on EVERY label cell
 export const WEEK = 168; // hours Mo 00:00 .. So 24:00
 export const COPIES = 5; // rendered week copies (endless scroll illusion)
-export const WPX = WEEK * COLW; // 4368 px per week
+export const WPX = WEEK * COLW; // 4368 px per week at 100 % zoom
+
+// Zoom range for the planning view. See src/domain/zoom.ts.
+export const ZOOM_STEP = 5; // percentage points per press of + or -
+export const MIN_ZOOM = 5;
+export const MAX_ZOOM = 200;
+export const DEFAULT_ZOOM = 100;
 
 /** Weekday labels, index 0 = Monday. */
 export const WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as const;

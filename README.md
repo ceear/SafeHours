@@ -45,6 +45,19 @@ geringsten Betroffenheit bei der eingestellten Dauer. Die Vorschläge halten
 zueinander mindestens die Fensterdauer Abstand, beschreiben also verschiedene
 ruhige Phasen. Ein Klick übernimmt einen Vorschlag.
 
+**Ansicht.** Die Gruppe *Ansicht* in der Kopfzeile skaliert nur das Raster,
+nicht die Seite — der Browser-Zoom bleibt unberührt. *Ganze Woche* rechnet den
+Zoom so aus, dass die vollen 168 Stunden auf die gerade verfügbare Breite
+passen, und hält ihn beim Ändern der Fensterbreite oder beim Ein- und
+Ausklappen des Panels nach. *Standard* setzt auf 100 % zurück, die Knöpfe *−*
+und *+* verstellen ihn in Schritten von 5 Prozentpunkten zwischen 5 % und
+200 %; der erste Druck verlässt die automatische Einpassung. Gezoomt wird um
+die Mitte der Ansicht. Je enger die Spalten stehen, desto weniger
+Stundenbeschriftungen zeichnet der Kopf, und unterhalb lesbarer Breite entfallen
+die Zahlen in der Betroffen-Zeile zugunsten der Farbabstufung. Der Zoom gehört
+zum Bildschirm, nicht zum Plan, und steckt deshalb weder im Link noch im
+JSON-Export.
+
 **Scrollen.** Das Raster scrollt horizontal endlos in beide Richtungen; die
 Label-Spalte bleibt stehen. Mit der Maus geht das auf zwei Wegen: das Mausrad
 scrollt die Woche seitwärts, und bei gedrückter linker Maustaste folgt das
@@ -92,7 +105,7 @@ kaputte Blöcke werden verworfen.
 ```bash
 npm install
 npm run dev      # Entwicklungsserver
-npm test         # Fachlogik-Tests (Vitest), 50 Tests
+npm test         # Fachlogik-Tests (Vitest), 57 Tests
 npm run build    # -> dist/index.html, eine einzelne Datei
 ```
 
@@ -107,6 +120,7 @@ src/
     model.ts         Typen (Unit, Block, PlannerState)
     planning.ts      buildSpans, isBusy, hourCounts, unitAffected, suggestWindows
     urlState.ts      Kodierung des Plans für URL-Fragment und JSON-Datei
+    zoom.ts          Spaltenbreite je Zoomstufe, Einpassung, 5er-Schritte
     __tests__/       Tests
   ui/
     tokens.ts        Design-Tokens (Farben, Schriftgrößen, Radien)
@@ -140,9 +154,11 @@ mindestens `winDur` Stunden zirkulärer Abstand liegen.
 
 ### Geometrie
 
-Die Werte in `src/domain/constants.ts` bilden den Rasterkontrakt:
+Die Werte in `src/domain/constants.ts` bilden den Rasterkontrakt. Sie gelten
+bei 100 % Zoom; alle Breiten des Rasters leiten sich aus der Spaltenbreite ab,
+die der Zoom zur Laufzeit skaliert.
 
-| Größe | Wert |
+| Größe | Wert bei 100 % |
 |---|---|
 | `COLW` — eine Stunde | 26 px |
 | `LEFT` — Label-Spalte | 186 px, `box-sizing: border-box` auf jeder Label-Zelle |
@@ -151,13 +167,17 @@ Die Werte in `src/domain/constants.ts` bilden den Rasterkontrakt:
 | `WPX` | 4368 px pro Woche |
 | Canvas | 186 + 5 × 4368 = 22026 px |
 
-Die Stundenlinien sind ein `repeating-linear-gradient` statt DOM-Knoten.
+Die Stundenlinien sind ein `repeating-linear-gradient` statt DOM-Knoten; unter
+6 px Spaltenbreite entfallen sie, weil die Linien dann dichter stünden als sie
+breit sind.
 
 **Endlos-Scroll.** Fünf identische Wochenkopien; bei jedem Scroll-Event
-(gedrosselt per `requestAnimationFrame`) wird `scrollLeft` um genau eine Woche
-verschoben, sobald es über `3 × WPX` steigt oder unter `WPX` fällt. Weil die
-Kopien identisch sind, ist der Sprung unsichtbar. Startposition:
-`2 × WPX + winStart × COLW − 120`.
+(gedrosselt per `requestAnimationFrame`) wird `scrollLeft` um genau eine
+Wochenbreite verschoben, sobald es über deren dreifachen Wert steigt oder
+darunter fällt. Weil die Kopien identisch sind, ist der Sprung unsichtbar.
+Startposition: `2 × Wochenbreite + winStart × Spaltenbreite − 120`. Das
+Verschieben per Maus rechnet mit dem Delta pro Frame, weil dieser Sprung eine
+gemerkte Ausgangsposition entwerten würde.
 
 ## Deployment
 

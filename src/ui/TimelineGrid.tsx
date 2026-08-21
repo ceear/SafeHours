@@ -1,26 +1,44 @@
 import { memo } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { COLW, COPIES, LEFT, WD, WEEK, WPX } from "../domain/constants";
-import { C, HOUR_GRID, labelCell, microLabel, tabular } from "./tokens";
+import { COPIES, LEFT, WD, WEEK } from "../domain/constants";
+import { C, hourGrid, labelCell, microLabel, tabular } from "./tokens";
 
 const copies = Array.from({ length: COPIES }, (_, k) => k);
 const px = (n: number) => `${n}px`;
 
-export const TRACK_WIDTH = COPIES * WPX;
-export const CANVAS_WIDTH = LEFT + COPIES * WPX;
+/**
+ * Every width below is derived from the hour column, which the zoom level
+ * scales at runtime. `colw` is therefore threaded through the whole grid
+ * instead of read from the constant.
+ */
+export const trackWidth = (colw: number) => COPIES * WEEK * colw;
+export const canvasWidth = (colw: number) => LEFT + trackWidth(colw);
+
+/**
+ * Hour labels thin out as the columns shrink: the first interval whose spacing
+ * clears MIN_LABEL_PX wins, so the overview of a whole week keeps readable
+ * ticks instead of an unreadable smear.
+ */
+const MIN_LABEL_PX = 26;
+const LABEL_STEPS = [2, 3, 6, 12, 24];
+const labelStep = (colw: number) => LABEL_STEPS.find((step) => step * colw >= MIN_LABEL_PX) ?? 24;
+
+/** Below these an impact cell no longer holds its count, resp. its divider. */
+const MIN_COUNT_PX = 14;
+const MIN_CELL_BORDER_PX = 6;
 
 /* ------------------------------------------------------------------ */
 /* Weekend tint bands — repeated in the hour header and in every row.  */
 /* ------------------------------------------------------------------ */
 
-export const WeekendBands = memo(function WeekendBands() {
+export const WeekendBands = memo(function WeekendBands({ colw }: { colw: number }) {
   const bands: CSSProperties[] = [];
   for (const k of copies) {
     for (let d = 5; d < 7; d++) {
       bands.push({
         position: "absolute",
-        left: px((k * WEEK + d * 24) * COLW),
-        width: px(24 * COLW),
+        left: px((k * WEEK + d * 24) * colw),
+        width: px(24 * colw),
         top: 0,
         bottom: 0,
         background: C.weekendBand,
@@ -42,9 +60,10 @@ export const WeekendBands = memo(function WeekendBands() {
 /* Day and hour headers — pure geometry, never re-rendered.            */
 /* ------------------------------------------------------------------ */
 
-export const GridHeader = memo(function GridHeader() {
+export const GridHeader = memo(function GridHeader({ colw }: { colw: number }) {
   const dayHeads: Array<{ key: string; label: string; style: CSSProperties }> = [];
   const hourLabels: Array<{ key: string; label: string; style: CSSProperties }> = [];
+  const step = labelStep(colw);
 
   for (const k of copies) {
     for (let d = 0; d < 7; d++) {
@@ -54,8 +73,8 @@ export const GridHeader = memo(function GridHeader() {
         label: WD[d],
         style: {
           position: "absolute",
-          left: px((k * WEEK + d * 24) * COLW),
-          width: px(24 * COLW),
+          left: px((k * WEEK + d * 24) * colw),
+          width: px(24 * colw),
           top: 0,
           bottom: 0,
           display: "flex",
@@ -70,15 +89,15 @@ export const GridHeader = memo(function GridHeader() {
         },
       });
     }
-    for (let h = 0; h < WEEK; h += 2) {
+    for (let h = 0; h < WEEK; h += step) {
       const hh = h % 24;
       hourLabels.push({
         key: `${k}-${h}`,
         label: String(hh).padStart(2, "0"),
         style: {
           position: "absolute",
-          left: px((k * WEEK + h) * COLW),
-          width: px(2 * COLW),
+          left: px((k * WEEK + h) * colw),
+          width: px(step * colw),
           top: 0,
           bottom: 0,
           display: "flex",
@@ -98,7 +117,7 @@ export const GridHeader = memo(function GridHeader() {
     <div style={{ position: "sticky", top: 0, zIndex: 6, background: C.surface, borderBottom: `1px solid ${C.borderSoft}` }}>
       <div style={{ display: "flex", height: 26 }}>
         <div style={labelCell(C.surface, 7)} />
-        <div style={{ position: "relative", width: px(TRACK_WIDTH), flex: "none" }}>
+        <div style={{ position: "relative", width: px(trackWidth(colw)), flex: "none" }}>
           {dayHeads.map((d) => (
             <div key={d.key} style={d.style}>
               {d.label}
@@ -118,8 +137,8 @@ export const GridHeader = memo(function GridHeader() {
         >
           Einheit
         </div>
-        <div style={{ position: "relative", width: px(TRACK_WIDTH), flex: "none", background: HOUR_GRID }}>
-          <WeekendBands />
+        <div style={{ position: "relative", width: px(trackWidth(colw)), flex: "none", background: hourGrid(colw) }}>
+          <WeekendBands colw={colw} />
           {hourLabels.map((h) => (
             <div key={h.key} style={h.style}>
               {h.label}
@@ -143,6 +162,7 @@ export const GridHeader = memo(function GridHeader() {
 export const NO_PAN_ATTR = "data-no-pan";
 
 export function MaintenanceRow(props: {
+  colw: number;
   winStart: number;
   winDur: number;
   label: string;
@@ -150,7 +170,7 @@ export function MaintenanceRow(props: {
   onTrackDown: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onBandDown: (e: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
-  const { winStart, winDur, label, affected, onTrackDown, onBandDown } = props;
+  const { colw, winStart, winDur, label, affected, onTrackDown, onBandDown } = props;
   return (
     <div
       {...{ [NO_PAN_ATTR]: "" }}
@@ -173,22 +193,22 @@ export function MaintenanceRow(props: {
         onPointerDown={onTrackDown}
         style={{
           position: "relative",
-          width: px(TRACK_WIDTH),
+          width: px(trackWidth(colw)),
           flex: "none",
-          background: HOUR_GRID,
+          background: hourGrid(colw),
           cursor: "crosshair",
           touchAction: "pan-x",
         }}
       >
-        <WeekendBands />
+        <WeekendBands colw={colw} />
         {copies.map((k) => (
           <div
             key={k}
             onPointerDown={onBandDown}
             style={{
               position: "absolute",
-              left: px((k * WEEK + winStart) * COLW),
-              width: px(winDur * COLW),
+              left: px((k * WEEK + winStart) * colw),
+              width: px(winDur * colw),
               top: 4,
               bottom: 4,
               borderRadius: 6,
@@ -231,6 +251,7 @@ export const UnitBlocks = memo(function UnitBlocks({ chips }: { chips: BlockChip
 });
 
 export function UnitRow(props: {
+  colw: number;
   name: string;
   tz: string;
   localWindow: string;
@@ -239,7 +260,7 @@ export function UnitRow(props: {
   winStart: number;
   winDur: number;
 }) {
-  const { name, tz, localWindow, hit, chips, winStart, winDur } = props;
+  const { colw, name, tz, localWindow, hit, chips, winStart, winDur } = props;
   const dash = hit ? C.hitDash : C.freeDash;
   const fill = hit ? "rgba(190,70,45,0.10)" : "rgba(45,140,95,0.10)";
 
@@ -263,16 +284,24 @@ export function UnitRow(props: {
         </div>
         <div style={{ fontSize: 10, color: hit ? C.hitLocal : C.freeLocal, ...tabular }}>{localWindow}</div>
       </div>
-      <div style={{ position: "relative", width: px(TRACK_WIDTH), flex: "none", height: 56, background: HOUR_GRID }}>
-        <WeekendBands />
+      <div
+        style={{
+          position: "relative",
+          width: px(trackWidth(colw)),
+          flex: "none",
+          height: 56,
+          background: hourGrid(colw),
+        }}
+      >
+        <WeekendBands colw={colw} />
         <UnitBlocks chips={chips} />
         {copies.map((k) => (
           <div
             key={k}
             style={{
               position: "absolute",
-              left: px((k * WEEK + winStart) * COLW),
-              width: px(winDur * COLW),
+              left: px((k * WEEK + winStart) * colw),
+              width: px(winDur * colw),
               top: 0,
               bottom: 0,
               background: fill,
@@ -293,11 +322,12 @@ export function UnitRow(props: {
 /* ------------------------------------------------------------------ */
 
 export const ImpactRow = memo(function ImpactRow(props: {
+  colw: number;
   counts: number[];
   unitCount: number;
   onPick: (hour: number) => void;
 }) {
-  const { counts, unitCount, onPick } = props;
+  const { colw, counts, unitCount, onPick } = props;
   const total = Math.max(1, unitCount);
 
   const cells: Array<{ key: string; hour: number; label: string; title: string; style: CSSProperties }> = [];
@@ -308,16 +338,16 @@ export const ImpactRow = memo(function ImpactRow(props: {
       cells.push({
         key: `${k}-${h}`,
         hour: h,
-        label: cnt === 0 ? "" : String(cnt),
+        label: cnt === 0 || colw < MIN_COUNT_PX ? "" : String(cnt),
         title: `${cnt} von ${unitCount} Einheiten arbeiten`,
         style: {
           position: "absolute",
-          left: px((k * WEEK + h) * COLW),
+          left: px((k * WEEK + h) * colw),
           top: 0,
           bottom: 0,
-          width: px(COLW),
+          width: px(colw),
           background: cnt === 0 ? C.freeCell : `rgba(190,70,45,${0.08 + 0.5 * ratio})`,
-          borderLeft: `1px solid ${C.hairlineFaint}`,
+          borderLeft: colw < MIN_CELL_BORDER_PX ? "none" : `1px solid ${C.hairlineFaint}`,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -347,7 +377,7 @@ export const ImpactRow = memo(function ImpactRow(props: {
         <div style={{ fontSize: 11, fontWeight: 600, color: C.textStrong }}>Betroffen</div>
         <div style={{ fontSize: 10, color: C.mutedLight }}>Klick setzt Fenster</div>
       </div>
-      <div style={{ position: "relative", width: px(TRACK_WIDTH), flex: "none", height: 44 }}>
+      <div style={{ position: "relative", width: px(trackWidth(colw)), flex: "none", height: 44 }}>
         {cells.map((c) => (
           <div key={c.key} onClick={() => onPick(c.hour)} style={c.style} title={c.title}>
             {c.label}
