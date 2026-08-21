@@ -32,6 +32,13 @@ export type PlannerState = {
   winDur: number;
   /** Window start as a week hour, 0…167 (0 = Monday 00:00 in refTz). */
   winStart: number;
+  /**
+   * Optional calendar date the window is checked against, "YYYY-MM-DD".
+   *
+   * The plan itself stays generic — this only records which concrete date was
+   * last examined, so a shared link opens on the same one.
+   */
+  checkDate: string | null;
   panelOpen: boolean;
   units: Unit[];
 };

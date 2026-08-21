@@ -16,17 +16,18 @@ import { isValidTz } from "./time";
  * as readable text in a chat window. That is obfuscation, not encryption —
  * anyone holding the link holds the data. See README, section "Datenschutz".
  *
- * Wire format (version 2), before base64:
- *   2~<refTz>~<dst>~<winDur>~<winStart>~<panelOpen>~<unit>;<unit>;…
+ * Wire format (version 3), before base64:
+ *   3~<refTz>~<dst>~<date>~<winDur>~<winStart>~<panelOpen>~<unit>;<unit>;…
  *   dst   := a | s | w               auto | summer | winter
+ *   date  := YYYYMMDD | ""           the concrete date the window was checked against
  *   unit  := <nameEnc>|<tz>|<block>,<block>,…
  *   block := HHMM-HHMM-<daymask>     daymask bit 0 = Monday … bit 6 = Sunday
  *
- * Version 1 had no <dst> field and is still read; those links resolve to
- * "auto", which is what they always meant.
+ * Earlier versions are still read. Version 2 had no <date>, version 1 had
+ * neither it nor <dst>; both resolve to the defaults those links always meant.
  */
 
-const VERSION = "2";
+const VERSION = "3";
 
 const DST_CODE: Record<DstMode, string> = { auto: "a", summer: "s", winter: "w" };
 const DST_MODE: Record<string, DstMode> = { a: "auto", s: "summer", w: "winter" };
@@ -74,6 +75,7 @@ export function encodeState(s: PlannerState): string {
     VERSION,
     s.refTz,
     DST_CODE[s.dst] ?? "a",
+    s.checkDate ? s.checkDate.replace(/-/g, "") : "",
     s.winDur,
     s.winStart,
     s.panelOpen ? 1 : 0,
@@ -83,6 +85,39 @@ export function encodeState(s: PlannerState): string {
 }
 
 const TIME_RE = /^([01]\d|2[0-3])([0-5]\d)$/;
+const DATE_RE = /^(\d{4})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/;
+
+/** Named fields of one payload, whichever version wrote it. */
+type Fields = {
+  refTz: string;
+  dst: string;
+  date: string;
+  dur: string;
+  start: string;
+  panel: string;
+  units: string;
+};
+
+/**
+ * Map a split payload onto the current field set. Each version added a field,
+ * so older links simply leave the newer ones empty rather than being rejected.
+ */
+function fieldsOf(parts: string[]): Fields | null {
+  const at = (i: number) => parts[i] ?? "";
+  switch (parts[0]) {
+    case "3":
+      if (parts.length < 8) return null;
+      return { refTz: at(1), dst: at(2), date: at(3), dur: at(4), start: at(5), panel: at(6), units: parts.slice(7).join("~") };
+    case "2":
+      if (parts.length < 7) return null;
+      return { refTz: at(1), dst: at(2), date: "", dur: at(3), start: at(4), panel: at(5), units: parts.slice(6).join("~") };
+    case "1":
+      if (parts.length < 6) return null;
+      return { refTz: at(1), dst: "a", date: "", dur: at(2), start: at(3), panel: at(4), units: parts.slice(5).join("~") };
+    default:
+      return null;
+  }
+}
 
 function parseBlock(text: string): Block | null {
   const [start, end, mask] = text.split("-");
@@ -108,20 +143,16 @@ export function decodeState(payload: string): PlannerState | null {
     return null;
   }
 
-  const parts = raw.split("~");
+  const f = fieldsOf(raw.split("~"));
+  if (!f) return null;
 
-  // Version 1 carried no <dst>; every later field sits one place earlier.
-  const v1 = parts[0] === "1";
-  if (!v1 && parts[0] !== VERSION) return null;
-  if (parts.length < (v1 ? 6 : 7)) return null;
+  const { dur: durRaw, start: startRaw, panel: panelRaw, units: unitsRaw } = f;
 
-  const [, refTzRaw] = parts;
-  const dstRaw = v1 ? "a" : parts[2];
-  const [durRaw, startRaw, panelRaw] = parts.slice(v1 ? 2 : 3);
-  const unitsRaw = parts.slice(v1 ? 5 : 6).join("~");
+  const refTz = isValidTz(f.refTz) ? f.refTz : DEFAULT_REF_TZ;
+  const dst: DstMode = DST_MODE[f.dst] ?? "auto";
 
-  const refTz = isValidTz(refTzRaw) ? refTzRaw : DEFAULT_REF_TZ;
-  const dst: DstMode = DST_MODE[dstRaw] ?? "auto";
+  const dateParts = DATE_RE.exec(f.date);
+  const checkDate = dateParts ? `${dateParts[1]}-${dateParts[2]}-${dateParts[3]}` : null;
 
   const dur = Math.round(Number(durRaw));
   const winDur = Number.isFinite(dur) ? Math.max(MIN_DUR, Math.min(MAX_DUR, dur)) : 2;
@@ -148,7 +179,7 @@ export function decodeState(payload: string): PlannerState | null {
     });
   }
 
-  return { refTz, dst, winDur, winStart, panelOpen: panelRaw !== "0", units };
+  return { refTz, dst, winDur, winStart, checkDate, panelOpen: panelRaw !== "0", units };
 }
 
 /** Read the planner state out of the current location, if any. */
@@ -190,6 +221,7 @@ export function importJson(raw: unknown): PlannerState | null {
       dst: DST_MODE[DST_CODE[o?.dst as DstMode] ?? ""] ?? "auto",
       winDur: Math.round(Number(o?.winDur ?? 2)) || 2,
       winStart: Math.round(Number(o?.winStart ?? 0)) || 0,
+      checkDate: typeof o?.checkDate === "string" ? o.checkDate : null,
       panelOpen: o?.panelOpen !== false,
       units: rawUnits.map((u, i) => {
         const rawBlocks = Array.isArray(u?.blocks) ? (u.blocks as Record<string, unknown>[]) : [];
@@ -219,11 +251,12 @@ export function exportJson(state: PlannerState): string {
   return JSON.stringify(
     {
       app: "safehours",
-      version: 2,
+      version: 3,
       refTz: state.refTz,
       dst: state.dst,
       winDur: state.winDur,
       winStart: state.winStart,
+      checkDate: state.checkDate,
       panelOpen: state.panelOpen,
       units: state.units.map((u) => ({ name: u.name, tz: u.tz, blocks: u.blocks })),
     },

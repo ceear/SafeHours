@@ -8,6 +8,7 @@ const base: PlannerState = {
   dst: "auto",
   winDur: 2,
   winStart: 22,
+  checkDate: null,
   panelOpen: true,
   units: SEED_UNITS,
 };
@@ -107,5 +108,34 @@ describe("the daylight-saving mode in the fragment", () => {
     const s = decodeState(enc("2~UTC~w~2~0~1~X|UTC|0800-1000-31"))!;
     expect(s.dst).toBe("winter");
     expect(s.units[0].blocks).toEqual([{ start: "08:00", end: "10:00", days: [0, 1, 2, 3, 4] }]);
+  });
+});
+
+describe("the checked date in the fragment", () => {
+  it("round-trips a date and its absence", () => {
+    expect(decodeState(encodeState({ ...base, checkDate: "2026-10-26" }))!.checkDate).toBe("2026-10-26");
+    expect(decodeState(encodeState({ ...base, checkDate: null }))!.checkDate).toBeNull();
+  });
+
+  it("reads versions 1 and 2, which predate the field, as no date", () => {
+    expect(decodeState(enc("1~UTC~2~0~1~X|UTC|0800-1000-31"))!.checkDate).toBeNull();
+    expect(decodeState(enc("2~UTC~w~2~0~1~X|UTC|0800-1000-31"))!.checkDate).toBeNull();
+  });
+
+  it("rejects a hand-edited date that is not a date", () => {
+    for (const bad of ["20261332", "abcdefgh", "2026-10-26", "20260000"]) {
+      expect(decodeState(enc(`3~UTC~a~${bad}~2~0~1~X|UTC|0800-1000-31`))!.checkDate).toBeNull();
+    }
+  });
+
+  it("keeps the other fields in place alongside the date", () => {
+    const s = decodeState(enc("3~Europe/Berlin~w~20261026~4~14~0~Werk|Asia/Tokyo|0900-1700-31"))!;
+    expect(s.refTz).toBe("Europe/Berlin");
+    expect(s.dst).toBe("winter");
+    expect(s.checkDate).toBe("2026-10-26");
+    expect(s.winDur).toBe(4);
+    expect(s.winStart).toBe(14);
+    expect(s.panelOpen).toBe(false);
+    expect(s.units[0].tz).toBe("Asia/Tokyo");
   });
 });

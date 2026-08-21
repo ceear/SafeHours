@@ -53,6 +53,22 @@ setzt das Wartungsfenster auf die angeklickte Stunde; das Band lässt sich
 außerdem ziehen. Die Fensterdauer wird in der Kopfzeile in Stunden angegeben
 (1 bis 72).
 
+**Konkretes Datum prüfen.** Das Label *Wartungsfenster* links in der
+Fensterzeile öffnet ein Menü mit *Konkretes Datum prüfen*. Der Dialog rechnet
+das Fenster gegen einen echten Kalendertermin: je Einheit die Ortszeit an
+diesem Tag, der Abstand zur Referenzzeitzone und ob sie betroffen ist, jeweils
+mit den Abweichungen gegenüber der Wochenansicht. Zusätzlich listet er
+unaufgefordert die Termine der nächsten zwölf Monate, an denen die
+Wochenansicht nicht gilt — ein Klick übernimmt einen davon in die Prüfung.
+
+Nötig ist das, weil Zonen ihren Abstand nicht ganzjährig halten. Berlin und
+New York stellen gemeinsam um und liegen deshalb fast immer sechs Stunden
+auseinander; zwischen dem 8. und 29. März 2026 sind es aber fünf, weil die USA
+bereits umgestellt haben und Europa noch nicht. Ein Fenster, das in der
+Wochenansicht frei aussieht, trifft in diesen Wochen einen Standort. Das
+geprüfte Datum lässt sich am Fenster merken und wandert dann im Link und im
+JSON-Export mit; das Raster selbst bleibt die generische Woche.
+
 **Betroffen-Zeile.** Unter dem Raster steht je Stunde die Anzahl der Einheiten,
 die zu dieser Stunde arbeiten. Die Zusammenfassung nennt Lage, Dauer und die
 Zahl der vom aktuellen Fenster betroffenen Einheiten.
@@ -108,26 +124,28 @@ und ist keine Verschlüsselung.
 Vor der base64url-Kodierung:
 
 ```
-2~<refTz>~<dst>~<winDur>~<winStart>~<panelOpen>~<unit>;<unit>;…
+3~<refTz>~<dst>~<datum>~<winDur>~<winStart>~<panelOpen>~<unit>;<unit>;…
 dst   := a | s | w                     automatisch | Sommer | Winter
+datum := JJJJMMTT | ""                 geprüfter Termin, leer wenn keiner
 unit  := <name>|<tz>|<block>,<block>,…
 block := HHMM-HHMM-<tagesmaske>        Bit 0 = Montag … Bit 6 = Sonntag
 ```
 
-Version 1 kannte das Feld `<dst>` noch nicht; solche Links werden weiterhin
-gelesen und stehen auf *Automatisch*.
+Ältere Fassungen werden weiterhin gelesen: Version 2 kannte `<datum>` nicht,
+Version 1 weder `<datum>` noch `<dst>`. Beide ergeben die Vorgaben, die sie
+immer bedeutet haben.
 
 Vier Einheiten ergeben rund 300 Zeichen. Beim Einlesen wird jedes Feld geprüft:
 unbekannte Zeitzonen fallen auf `UTC` zurück, `winDur` wird auf 1…72 geklemmt,
-eine unbekannte Zeitregelung auf *Automatisch*, kaputte Blöcke werden
-verworfen.
+eine unbekannte Zeitregelung und ein unplausibles Datum auf leer, kaputte
+Blöcke werden verworfen.
 
 ## Entwicklung
 
 ```bash
 npm install
 npm run dev      # Entwicklungsserver
-npm test         # Fachlogik-Tests (Vitest), 76 Tests
+npm test         # Fachlogik-Tests (Vitest), 91 Tests
 npm run build    # -> dist/index.html, eine einzelne Datei
 ```
 
@@ -141,12 +159,14 @@ src/
     time.ts          tzOffsetMin, utcFrom, Datums- und Formathelfer
     model.ts         Typen (Unit, Block, PlannerState)
     planning.ts      buildSpans, isBusy, hourCounts, unitAffected, suggestWindows
+    concrete.ts      Prüfung des Fensters gegen ein Kalenderdatum, Terminsuche
     dst.ts           Umstellungstermine, geltende Regelung, Wahl der Ankerwoche
     urlState.ts      Kodierung des Plans für URL-Fragment und JSON-Datei
     zoom.ts          Spaltenbreite je Zoomstufe, Einpassung, 5er-Schritte
     __tests__/       Tests
   ui/
     tokens.ts        Design-Tokens (Farben, Schriftgrößen, Radien)
+    DateCheckDialog.tsx  Bericht zu einem konkreten Termin
     DstPill.tsx      Anzeige und Wahl der angenommenen Zeitregelung
     TimelineGrid.tsx Kopfzeilen, Fensterspur, Einheiten-Zeilen, Betroffen-Zeile
     UnitsPanel.tsx   rechtes Panel inkl. 24-Stunden-Zeitfeld

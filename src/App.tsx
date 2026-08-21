@@ -39,6 +39,7 @@ import {
   canvasWidth,
   type BlockChip,
 } from "./ui/TimelineGrid";
+import { DateCheckDialog } from "./ui/DateCheckDialog";
 import { DstPill } from "./ui/DstPill";
 import { UnitsPanel } from "./ui/UnitsPanel";
 import { C, CONTROL_FONT_SIZE, accentButton, iconButton, microLabel, tabular } from "./ui/tokens";
@@ -51,7 +52,15 @@ const isWide = () => typeof window === "undefined" || window.innerWidth >= WIDE_
 function initialState(): PlannerState {
   const fromUrl = readLocationState();
   const base: PlannerState =
-    fromUrl ?? { refTz: DEFAULT_REF_TZ, dst: "auto", winDur: 2, winStart: 22, panelOpen: true, units: [] };
+    fromUrl ?? {
+      refTz: DEFAULT_REF_TZ,
+      dst: "auto",
+      winDur: 2,
+      winStart: 22,
+      checkDate: null,
+      panelOpen: true,
+      units: [],
+    };
   return { ...base, panelOpen: base.panelOpen && isWide() };
 }
 
@@ -70,13 +79,16 @@ export default function App() {
   const [fitWeek, setFitWeek] = useState(false);
   const [trackPx, setTrackPx] = useState(0);
 
+  /** The concrete-date report, opened from the maintenance row's menu. */
+  const [checkOpen, setCheckOpen] = useState(false);
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef(0);
   const hashRef = useRef<string>("");
   const wideRef = useRef(isWide());
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const { refTz, dst, winDur, winStart, units } = state;
+  const { refTz, dst, winDur, winStart, checkDate, units } = state;
   const colw = colWidth(zoom);
 
   /* ---------------- derived state ---------------- */
@@ -717,6 +729,9 @@ export default function App() {
 
               <MaintenanceRow
                 colw={colw}
+                checkDate={checkDate}
+                onCheckDate={() => setCheckOpen(true)}
+                onClearDate={() => setState((s) => ({ ...s, checkDate: null }))}
                 winStart={winStart}
                 winDur={winDur}
                 label={fmtTime(refTz, at(winStart))}
@@ -759,6 +774,22 @@ export default function App() {
           onRemoveUnit={removeUnit}
         />
       </div>
+
+      {checkOpen && (
+        <DateCheckDialog
+          units={units}
+          refTz={refTz}
+          winStart={winStart}
+          winDur={winDur}
+          genericAnchor={anchor}
+          date={checkDate}
+          onApply={(next) => {
+            setState((s) => ({ ...s, checkDate: next }));
+            setCheckOpen(false);
+          }}
+          onClose={() => setCheckOpen(false)}
+        />
+      )}
     </div>
   );
 }

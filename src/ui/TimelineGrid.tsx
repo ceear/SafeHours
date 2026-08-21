@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { COPIES, LEFT, WD, WEEK } from "../domain/constants";
 import { C, hourGrid, labelCell, microLabel, tabular } from "./tokens";
@@ -161,16 +161,132 @@ export const GridHeader = memo(function GridHeader({ colw }: { colw: number }) {
  */
 export const NO_PAN_ATTR = "data-no-pan";
 
+/**
+ * The row's label doubles as its menu: the window is placed by clicking the
+ * track, so the only place left for options on it is the sticky label cell.
+ */
+function RowMenu(props: { checkDate: string | null; onCheckDate: () => void; onClearDate: () => void }) {
+  const { checkDate, onCheckDate, onClearDate } = props;
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: Event) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [open]);
+
+  const entry: CSSProperties = {
+    display: "block",
+    width: "100%",
+    border: "none",
+    background: "transparent",
+    padding: "7px 12px",
+    textAlign: "left",
+    fontSize: 12,
+    color: C.textBody,
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+  };
+
+  return (
+    <div ref={boxRef} style={{ position: "relative", display: "flex", alignItems: "center", minWidth: 0 }}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        title="Optionen zum Wartungsfenster"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 5,
+          minWidth: 0,
+          border: `1px solid ${open ? C.accentBorder : "transparent"}`,
+          background: open ? C.accentFill : "transparent",
+          borderRadius: 6,
+          padding: "3px 6px",
+          fontSize: 11,
+          fontWeight: 600,
+          color: open ? C.accent : C.textStrong,
+          cursor: "pointer",
+        }}
+      >
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>Wartungsfenster</span>
+        <span style={{ fontSize: 9, opacity: 0.75 }}>▾</span>
+      </button>
+
+      {checkDate && (
+        <span
+          title={`Geprüfter Termin: ${checkDate}`}
+          style={{ ...tabular, fontSize: 10, color: C.accent, marginLeft: 4, whiteSpace: "nowrap" }}
+        >
+          {checkDate.slice(8, 10)}.{checkDate.slice(5, 7)}.
+        </span>
+      )}
+
+      {open && (
+        <div
+          role="menu"
+          style={{
+            position: "absolute",
+            top: "calc(100% + 4px)",
+            left: 0,
+            zIndex: 20,
+            background: C.surface,
+            border: `1px solid ${C.borderSoft}`,
+            borderRadius: 8,
+            boxShadow: "0 6px 16px rgba(20, 24, 31, 0.14)",
+            overflow: "hidden",
+          }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onCheckDate();
+            }}
+            style={entry}
+          >
+            Konkretes Datum prüfen…
+          </button>
+          {checkDate && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onClearDate();
+              }}
+              style={{ ...entry, borderTop: `1px solid ${C.hairline}`, color: C.muted }}
+            >
+              Datum entfernen
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function MaintenanceRow(props: {
   colw: number;
   winStart: number;
   winDur: number;
   label: string;
   affected: boolean;
+  checkDate: string | null;
+  onCheckDate: () => void;
+  onClearDate: () => void;
   onTrackDown: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onBandDown: (e: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
-  const { colw, winStart, winDur, label, affected, onTrackDown, onBandDown } = props;
+  const { colw, winStart, winDur, label, affected, checkDate, onCheckDate, onClearDate, onTrackDown, onBandDown } =
+    props;
   return (
     <div
       {...{ [NO_PAN_ATTR]: "" }}
@@ -178,16 +294,13 @@ export function MaintenanceRow(props: {
     >
       <div
         style={{
-          ...labelCell(C.surfaceSubtle, 4),
+          ...labelCell(C.surfaceSubtle, 20),
           display: "flex",
           alignItems: "center",
-          paddingLeft: 12,
-          fontSize: 11,
-          fontWeight: 600,
-          color: C.textStrong,
+          paddingLeft: 6,
         }}
       >
-        Wartungsfenster
+        <RowMenu checkDate={checkDate} onCheckDate={onCheckDate} onClearDate={onClearDate} />
       </div>
       <div
         onPointerDown={onTrackDown}
