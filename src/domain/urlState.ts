@@ -188,10 +188,18 @@ export function readLocationState(): PlannerState | null {
   return decodeState(window.location.hash);
 }
 
-/** Absolute link to the current document carrying `state` in its fragment. */
+/**
+ * Absolute link to the current document carrying `state` in its fragment.
+ *
+ * The query string is dropped. It holds presentation options set by whoever
+ * embedded or linked to this view, and a link passed on should open the full
+ * page rather than somebody else's compact chrome.
+ */
 export function shareLink(state: PlannerState): string {
-  const base = window.location.href.split("#")[0];
-  return `${base}#${encodeState(state)}`;
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.hash = "";
+  return `${url.href}#${encodeState(state)}`;
 }
 
 /* -------------------------------------------------------------------- */

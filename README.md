@@ -132,12 +132,44 @@ in: unknown timezones fall back to `UTC`, `winDur` is clamped to 1…72, an
 unknown clock regime and an implausible date fall back to empty, and broken
 blocks are dropped.
 
+## Embedding
+
+The page can be framed: it sets no `frame-ancestors` and GitHub Pages sends no
+`X-Frame-Options`.
+
+```html
+<iframe src="https://ceear.github.io/SafeHours/?embed=1#<fragment>"
+        width="900" height="500" style="border:0"></iframe>
+```
+
+How the view looks is controlled by query parameters, because those are set by
+whoever embeds the page rather than by the person reading it:
+
+| Parameter | Values | Default | Effect |
+|---|---|---|---|
+| `embed` | `1` | off | Preset for the three below: `panel=closed`, `chrome=compact`, `zoom=fit` |
+| `panel` | `auto`, `open`, `closed` | `auto` | `auto` folds the units panel away below 1200 px; the other two decide outright |
+| `chrome` | `full`, `compact`, `none` | `full` | `compact` drops the title block and tightens the padding; `none` removes the header and the suggestion bar, leaving the bare grid |
+| `zoom` | `fit`, `5`…`200` | 100 | `fit` puts the whole week into the available width |
+
+Any explicit parameter overrides the `embed` preset, so
+`?embed=1&chrome=full` is a fitted week with the full header. Unknown values
+fall back to the default rather than failing.
+
+> **The query string is not the place for plan data.** Everything before the
+> `#` is sent to the server and stands in its access log. The plan belongs in
+> the fragment, which browsers resolve locally and never send. These parameters
+> describe presentation only and contain nothing about units or working hours.
+
+*Copy link* returns a URL without the query, so a link passed on from an
+embedded view opens the full page rather than the embedder's compact chrome.
+
 ## Development
 
 ```bash
 npm install
 npm run dev      # development server
-npm test         # domain tests (Vitest), 100 tests
+npm test         # domain tests (Vitest), 112 tests
 npm run build    # -> dist/index.html, a single file
 ```
 
@@ -154,6 +186,7 @@ src/
     concrete.ts      checking the window against a calendar date, scanning a year
     dst.ts           clock changes, the regime in force, choosing the anchor week
     urlState.ts      encoding the plan for the URL fragment and the JSON file
+    viewOptions.ts   presentation options from the query string
     zoom.ts          column width per zoom level, fitting, 5-point steps
     __tests__/       tests
   i18n/

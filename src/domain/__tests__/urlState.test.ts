@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlannerState } from "../model";
 import { SEED_UNITS } from "../model";
-import { decodeState, encodeState } from "../urlState";
+import { decodeState, encodeState, shareLink } from "../urlState";
 
 const base: PlannerState = {
   refTz: "Europe/Berlin",
@@ -137,5 +137,39 @@ describe("the checked date in the fragment", () => {
     expect(s.winStart).toBe(14);
     expect(s.panelOpen).toBe(false);
     expect(s.units[0].tz).toBe("Asia/Tokyo");
+  });
+});
+
+describe("the shared link", () => {
+  /** shareLink reads window.location; the suite runs under node, so stub it. */
+  const withLocation = <T,>(href: string, run: () => T): T => {
+    const previous = (globalThis as Record<string, unknown>).window;
+    (globalThis as Record<string, unknown>).window = { location: { href } };
+    try {
+      return run();
+    } finally {
+      if (previous === undefined) delete (globalThis as Record<string, unknown>).window;
+      else (globalThis as Record<string, unknown>).window = previous;
+    }
+  };
+
+  it("drops the query, which holds the embedder's presentation options", () => {
+    const link = withLocation("https://ceear.github.io/SafeHours/?embed=1&chrome=none#old", () =>
+      shareLink(base),
+    );
+    expect(link.startsWith("https://ceear.github.io/SafeHours/#")).toBe(true);
+    expect(link).not.toContain("embed=1");
+    expect(link).not.toContain("chrome=none");
+  });
+
+  it("keeps the path and carries the current plan", () => {
+    const link = withLocation("https://example.invalid/tools/safehours.html", () => shareLink(base));
+    expect(link).toBe(`https://example.invalid/tools/safehours.html#${encodeState(base)}`);
+  });
+
+  it("replaces a fragment that was already there", () => {
+    const link = withLocation("https://example.invalid/#stale", () => shareLink(base));
+    expect(link.split("#")).toHaveLength(2);
+    expect(link.endsWith(encodeState(base))).toBe(true);
   });
 });

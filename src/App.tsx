@@ -31,6 +31,7 @@ import { colWidth, fitZoom, stepZoom } from "./domain/zoom";
 import type { Lang } from "./i18n";
 import { LangProvider, initialLang, useT } from "./i18n";
 import { decodeState, encodeState, exportJson, importJson, readLocationState, shareLink } from "./domain/urlState";
+import { initialZoom, readViewOptions, resolvePanel, startsFitted } from "./domain/viewOptions";
 import {
   GridHeader,
   ImpactRow,
@@ -51,6 +52,12 @@ const WIDE_AT = 1200;
 
 const isWide = () => typeof window === "undefined" || window.innerWidth >= WIDE_AT;
 
+/**
+ * Presentation options from the query string. Read once: the query does not
+ * change while the page is open, and nothing writes to it.
+ */
+const VIEW = readViewOptions();
+
 function initialState(): PlannerState {
   const fromUrl = readLocationState();
   const base: PlannerState =
@@ -63,7 +70,7 @@ function initialState(): PlannerState {
       panelOpen: true,
       units: [],
     };
-  return { ...base, panelOpen: base.panelOpen && isWide() };
+  return { ...base, panelOpen: resolvePanel(base.panelOpen, VIEW.panel, isWide()) };
 }
 
 /**
@@ -93,8 +100,8 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (lang: Lang) => void })
    * property of this viewer's screen, not of the plan, so it stays out of the
    * URL fragment and out of the exported JSON.
    */
-  const [zoom, setZoom] = useState(DEFAULT_ZOOM);
-  const [fitWeek, setFitWeek] = useState(false);
+  const [zoom, setZoom] = useState(() => initialZoom(VIEW));
+  const [fitWeek, setFitWeek] = useState(() => startsFitted(VIEW));
   const [trackPx, setTrackPx] = useState(0);
 
   /** The concrete-date report, opened from the maintenance row's menu. */
@@ -456,13 +463,15 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (lang: Lang) => void })
       const next = decodeState(payload);
       if (!next) return;
       hashRef.current = payload;
-      setState({ ...next, panelOpen: next.panelOpen && isWide() });
+      setState({ ...next, panelOpen: resolvePanel(next.panelOpen, VIEW.panel, isWide()) });
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
   useEffect(() => {
+    // An explicit panel choice is not a suggestion; only "auto" follows width.
+    if (VIEW.panel !== "auto") return;
     const onResize = () => {
       const wide = isWide();
       if (wide === wideRef.current) return;
@@ -513,7 +522,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (lang: Lang) => void })
       try {
         const next = importJson(JSON.parse(await file.text()));
         if (!next) return say(t.flash.fileUnreadable);
-        setState({ ...next, panelOpen: next.panelOpen && isWide() });
+        setState({ ...next, panelOpen: resolvePanel(next.panelOpen, VIEW.panel, isWide()) });
         goTo(next.winStart);
         say(t.flash.planLoaded);
       } catch {
@@ -527,23 +536,31 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (lang: Lang) => void })
 
   const field: CSSProperties = { display: "flex", flexDirection: "column", gap: 3 };
 
+  // "compact" drops the title block and tightens the padding, which mostly buys
+  // width; only "none" frees the row's ~55px of height.
+  const compact = VIEW.chrome === "compact";
+  const showHeader = VIEW.chrome !== "none";
+
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      {showHeader && (
       <div
         style={{
           display: "flex",
           alignItems: "center",
-          gap: 18,
-          padding: "12px 18px",
+          gap: compact ? 12 : 18,
+          padding: compact ? "7px 12px" : "12px 18px",
           background: C.surface,
           borderBottom: `1px solid ${C.border}`,
           flexWrap: "wrap",
         }}
       >
+        {!compact && (
         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <div style={{ fontSize: 15, fontWeight: 650, letterSpacing: "-0.01em" }}>{t.header.title}</div>
           <div style={{ fontSize: 11, color: C.muted }}>{t.header.subtitle}</div>
         </div>
+        )}
 
         <div style={field}>
           <div style={microLabel}>{t.header.myZone}</div>
@@ -697,6 +714,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (lang: Lang) => void })
         <div style={{ flex: 1 }} />
         <LangToggle lang={lang} onChange={onLang} />
       </div>
+      )}
 
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div
@@ -705,10 +723,11 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (lang: Lang) => void })
             minWidth: 0,
             display: "flex",
             flexDirection: "column",
-            padding: "14px 14px 14px 18px",
+            padding: compact ? "8px 10px 10px 12px" : "14px 14px 14px 18px",
             gap: 8,
           }}
         >
+          {showHeader && (
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <div style={{ ...microLabel, fontSize: 11 }}>{t.grid.suggestions}</div>
             {picks.map((candidate) => {
@@ -736,6 +755,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (lang: Lang) => void })
               );
             })}
           </div>
+          )}
 
           <div
             ref={scrollRef}
