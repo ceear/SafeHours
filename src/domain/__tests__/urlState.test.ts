@@ -5,11 +5,14 @@ import { decodeState, encodeState } from "../urlState";
 
 const base: PlannerState = {
   refTz: "Europe/Berlin",
+  dst: "auto",
   winDur: 2,
   winStart: 22,
   panelOpen: true,
   units: SEED_UNITS,
 };
+
+const enc = (raw: string) => btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 describe("URL state", () => {
   it("round-trips the full planner state", () => {
@@ -63,7 +66,6 @@ describe("URL state", () => {
   });
 
   it("clamps and sanitises out-of-range values from a hand-edited link", () => {
-    const enc = (raw: string) => btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const s = decodeState(enc("1~Mars/Olympus~999~9999~1~X|Not/AZone|0800-1000-31"))!;
     expect(s.refTz).toBe("Europe/Berlin"); // unknown zone -> default
     expect(s.winDur).toBe(72); // clamped to the maximum
@@ -73,12 +75,37 @@ describe("URL state", () => {
   });
 
   it("drops malformed blocks but keeps the rest of the unit", () => {
-    const enc = (raw: string) => btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const s = decodeState(enc("1~UTC~2~0~1~X|UTC|2500-1000-31,0800-1000-31,0800-1000-999"))!;
     expect(s.units[0].blocks).toEqual([{ start: "08:00", end: "10:00", days: [0, 1, 2, 3, 4] }]);
   });
 
   it("produces a URL-safe payload with no characters needing escaping", () => {
     expect(encodeState(base)).toMatch(/^[A-Za-z0-9_-]+$/);
+  });
+});
+
+describe("the daylight-saving mode in the fragment", () => {
+  it("round-trips every mode", () => {
+    for (const dst of ["auto", "summer", "winter"] as const) {
+      expect(decodeState(encodeState({ ...base, dst }))!.dst).toBe(dst);
+    }
+  });
+
+  it("reads a version 1 link, which predates the field, as automatic", () => {
+    const s = decodeState(enc("1~Europe/Berlin~2~22~1~Werk|Europe/Berlin|0900-1700-31"))!;
+    expect(s.dst).toBe("auto");
+    expect(s.refTz).toBe("Europe/Berlin");
+    expect(s.winStart).toBe(22);
+    expect(s.units[0].blocks).toEqual([{ start: "09:00", end: "17:00", days: [0, 1, 2, 3, 4] }]);
+  });
+
+  it("falls back to automatic for a hand-edited mode it does not know", () => {
+    expect(decodeState(enc("2~UTC~q~2~0~1~X|UTC|0800-1000-31"))!.dst).toBe("auto");
+  });
+
+  it("still keeps the units intact when the field is present", () => {
+    const s = decodeState(enc("2~UTC~w~2~0~1~X|UTC|0800-1000-31"))!;
+    expect(s.dst).toBe("winter");
+    expect(s.units[0].blocks).toEqual([{ start: "08:00", end: "10:00", days: [0, 1, 2, 3, 4] }]);
   });
 });

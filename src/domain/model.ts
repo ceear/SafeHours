@@ -1,3 +1,5 @@
+import type { DstMode } from "./dst";
+
 /** A work block belongs to a unit, but carries its OWN weekday selection. */
 export type Block = {
   /** "HH:MM" in the unit's local time. */
@@ -19,6 +21,13 @@ export type Unit = {
 export type PlannerState = {
   /** The viewer's reference timezone; the grid axis is expressed in it. */
   refTz: string;
+  /**
+   * Which daylight-saving regime the offsets are resolved against.
+   * "auto" follows the current week; the other two pin the plan to a week of
+   * that regime, which is what makes a window planned in August still correct
+   * when it will actually run in January.
+   */
+  dst: DstMode;
   /** Maintenance window length in whole hours, 1…72. */
   winDur: number;
   /** Window start as a week hour, 0…167 (0 = Monday 00:00 in refTz). */

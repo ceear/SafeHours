@@ -1,4 +1,5 @@
 import { DEFAULT_REF_TZ, MAX_DUR, MIN_DUR, WEEK } from "./constants";
+import type { DstMode } from "./dst";
 import type { Block, PlannerState, Unit } from "./model";
 import { isValidTz } from "./time";
 
@@ -15,13 +16,20 @@ import { isValidTz } from "./time";
  * as readable text in a chat window. That is obfuscation, not encryption —
  * anyone holding the link holds the data. See README, section "Datenschutz".
  *
- * Wire format (version 1), before base64:
- *   1~<refTz>~<winDur>~<winStart>~<panelOpen>~<unit>;<unit>;…
+ * Wire format (version 2), before base64:
+ *   2~<refTz>~<dst>~<winDur>~<winStart>~<panelOpen>~<unit>;<unit>;…
+ *   dst   := a | s | w               auto | summer | winter
  *   unit  := <nameEnc>|<tz>|<block>,<block>,…
- *   block := HHMM-HHMM-<daymask>      daymask bit 0 = Monday … bit 6 = Sunday
+ *   block := HHMM-HHMM-<daymask>     daymask bit 0 = Monday … bit 6 = Sunday
+ *
+ * Version 1 had no <dst> field and is still read; those links resolve to
+ * "auto", which is what they always meant.
  */
 
-const VERSION = "1";
+const VERSION = "2";
+
+const DST_CODE: Record<DstMode, string> = { auto: "a", summer: "s", winter: "w" };
+const DST_MODE: Record<string, DstMode> = { a: "auto", s: "summer", w: "winter" };
 
 function b64urlEncode(text: string): string {
   const bytes = new TextEncoder().encode(text);
@@ -62,7 +70,15 @@ export function encodeState(s: PlannerState): string {
     })
     .join(";");
 
-  const raw = [VERSION, s.refTz, s.winDur, s.winStart, s.panelOpen ? 1 : 0, units].join("~");
+  const raw = [
+    VERSION,
+    s.refTz,
+    DST_CODE[s.dst] ?? "a",
+    s.winDur,
+    s.winStart,
+    s.panelOpen ? 1 : 0,
+    units,
+  ].join("~");
   return b64urlEncode(raw);
 }
 
@@ -93,12 +109,19 @@ export function decodeState(payload: string): PlannerState | null {
   }
 
   const parts = raw.split("~");
-  if (parts[0] !== VERSION || parts.length < 6) return null;
 
-  const [, refTzRaw, durRaw, startRaw, panelRaw] = parts;
-  const unitsRaw = parts.slice(5).join("~");
+  // Version 1 carried no <dst>; every later field sits one place earlier.
+  const v1 = parts[0] === "1";
+  if (!v1 && parts[0] !== VERSION) return null;
+  if (parts.length < (v1 ? 6 : 7)) return null;
+
+  const [, refTzRaw] = parts;
+  const dstRaw = v1 ? "a" : parts[2];
+  const [durRaw, startRaw, panelRaw] = parts.slice(v1 ? 2 : 3);
+  const unitsRaw = parts.slice(v1 ? 5 : 6).join("~");
 
   const refTz = isValidTz(refTzRaw) ? refTzRaw : DEFAULT_REF_TZ;
+  const dst: DstMode = DST_MODE[dstRaw] ?? "auto";
 
   const dur = Math.round(Number(durRaw));
   const winDur = Number.isFinite(dur) ? Math.max(MIN_DUR, Math.min(MAX_DUR, dur)) : 2;
@@ -125,7 +148,7 @@ export function decodeState(payload: string): PlannerState | null {
     });
   }
 
-  return { refTz, winDur, winStart, panelOpen: panelRaw !== "0", units };
+  return { refTz, dst, winDur, winStart, panelOpen: panelRaw !== "0", units };
 }
 
 /** Read the planner state out of the current location, if any. */
@@ -164,6 +187,7 @@ export function importJson(raw: unknown): PlannerState | null {
 
     const candidate: PlannerState = {
       refTz: String(o?.refTz ?? DEFAULT_REF_TZ),
+      dst: DST_MODE[DST_CODE[o?.dst as DstMode] ?? ""] ?? "auto",
       winDur: Math.round(Number(o?.winDur ?? 2)) || 2,
       winStart: Math.round(Number(o?.winStart ?? 0)) || 0,
       panelOpen: o?.panelOpen !== false,
@@ -195,8 +219,9 @@ export function exportJson(state: PlannerState): string {
   return JSON.stringify(
     {
       app: "safehours",
-      version: 1,
+      version: 2,
       refTz: state.refTz,
+      dst: state.dst,
       winDur: state.winDur,
       winStart: state.winStart,
       panelOpen: state.panelOpen,

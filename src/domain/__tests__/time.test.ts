@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { fmtTime, hoursOf, normaliseTime, shiftDate, splitHours, tzOffsetMin, utcFrom, weekdayOf } from "../time";
+import {
+  fmtTime,
+  hoursOf,
+  mondayOf,
+  normaliseTime,
+  shiftDate,
+  splitHours,
+  tzOffsetMin,
+  utcFrom,
+  weekdayOf,
+} from "../time";
 
 const iso = (t: number) => new Date(t).toISOString();
 
@@ -88,6 +98,21 @@ describe("date helpers", () => {
     expect(shiftDate("2026-08-17", 6)).toBe("2026-08-23");
     expect(shiftDate("2026-08-31", 1)).toBe("2026-09-01");
     expect(shiftDate("2026-01-01", -1)).toBe("2025-12-31");
+  });
+
+  it("finds the Monday of the week an instant falls in", () => {
+    // Local time, so the instants are built from local components.
+    const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime();
+    expect(mondayOf(at(2026, 8, 17))).toBe("2026-08-17"); // the Monday itself
+    expect(mondayOf(at(2026, 8, 19))).toBe("2026-08-17"); // Wednesday
+    expect(mondayOf(at(2026, 8, 23))).toBe("2026-08-17"); // Sunday, still that week
+    expect(mondayOf(at(2026, 8, 24))).toBe("2026-08-24"); // next Monday
+  });
+
+  it("finds the Monday across a month and a year boundary", () => {
+    const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime();
+    expect(mondayOf(at(2026, 9, 2))).toBe("2026-08-31");
+    expect(mondayOf(at(2027, 1, 1))).toBe("2026-12-28"); // a Friday
   });
 
   it("parses and splits HH:MM", () => {

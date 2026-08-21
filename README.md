@@ -35,6 +35,19 @@ klappt das Panel automatisch auf 56 px ein.
 in welcher Zeitzone das Raster gelesen wird. Alle Blöcke werden in diese Zone
 umgerechnet.
 
+**Zeitregelung.** Der Abstand zweier Zeitzonen ist nicht konstant: er ändert
+sich zweimal im Jahr, bei Zonen auf verschiedenen Halbkugeln um zwei Stunden.
+Die Pille neben der Zeitzonenauswahl nennt die Regelung, gegen die gerechnet
+wird — *Sommerzeit*, *Winterzeit* oder *Keine Umstellung* —, jeweils mit dem
+zugehörigen UTC-Offset. Vorgabe ist *Automatisch*: das Raster folgt der
+laufenden Woche. Über das Dropdown lässt sich stattdessen Sommer- oder
+Winterzeit erzwingen, um ein Fenster zu planen, das erst im anderen Halbjahr
+läuft; die Pille ist dann abgesetzt dargestellt. Der Mouse-over nennt die
+aktuelle Annahme und beide Umstellungstermine des laufenden Kalenderjahres in
+der Referenzzeitzone. Kennt die Referenzzeitzone keine Umstellung, meldet die
+Pille das und ist nicht bedienbar — Einheiten in anderen Zonen stellen
+davon unabhängig um.
+
 **Fenster setzen.** Ein Klick auf die Fensterspur oder auf die Betroffen-Zeile
 setzt das Wartungsfenster auf die angeklickte Stunde; das Band lässt sich
 außerdem ziehen. Die Fensterdauer wird in der Kopfzeile in Stunden angegeben
@@ -95,21 +108,26 @@ und ist keine Verschlüsselung.
 Vor der base64url-Kodierung:
 
 ```
-1~<refTz>~<winDur>~<winStart>~<panelOpen>~<unit>;<unit>;…
+2~<refTz>~<dst>~<winDur>~<winStart>~<panelOpen>~<unit>;<unit>;…
+dst   := a | s | w                     automatisch | Sommer | Winter
 unit  := <name>|<tz>|<block>,<block>,…
 block := HHMM-HHMM-<tagesmaske>        Bit 0 = Montag … Bit 6 = Sonntag
 ```
 
+Version 1 kannte das Feld `<dst>` noch nicht; solche Links werden weiterhin
+gelesen und stehen auf *Automatisch*.
+
 Vier Einheiten ergeben rund 300 Zeichen. Beim Einlesen wird jedes Feld geprüft:
 unbekannte Zeitzonen fallen auf `UTC` zurück, `winDur` wird auf 1…72 geklemmt,
-kaputte Blöcke werden verworfen.
+eine unbekannte Zeitregelung auf *Automatisch*, kaputte Blöcke werden
+verworfen.
 
 ## Entwicklung
 
 ```bash
 npm install
 npm run dev      # Entwicklungsserver
-npm test         # Fachlogik-Tests (Vitest), 57 Tests
+npm test         # Fachlogik-Tests (Vitest), 76 Tests
 npm run build    # -> dist/index.html, eine einzelne Datei
 ```
 
@@ -123,11 +141,13 @@ src/
     time.ts          tzOffsetMin, utcFrom, Datums- und Formathelfer
     model.ts         Typen (Unit, Block, PlannerState)
     planning.ts      buildSpans, isBusy, hourCounts, unitAffected, suggestWindows
+    dst.ts           Umstellungstermine, geltende Regelung, Wahl der Ankerwoche
     urlState.ts      Kodierung des Plans für URL-Fragment und JSON-Datei
     zoom.ts          Spaltenbreite je Zoomstufe, Einpassung, 5er-Schritte
     __tests__/       Tests
   ui/
     tokens.ts        Design-Tokens (Farben, Schriftgrößen, Radien)
+    DstPill.tsx      Anzeige und Wahl der angenommenen Zeitregelung
     TimelineGrid.tsx Kopfzeilen, Fensterspur, Einheiten-Zeilen, Betroffen-Zeile
     UnitsPanel.tsx   rechtes Panel inkl. 24-Stunden-Zeitfeld
   App.tsx            Zustand, abgeleitete Werte, Scroll-Loop, Drag, Datenaktionen
@@ -139,9 +159,15 @@ src/
 
 **Woche.** `origin` ist der UTC-Zeitpunkt von Montag 00:00 in der
 Referenzzeitzone. Jede Stunde der Woche ist eine Zahl 0…167; `wrap()` faltet
-beliebige Werte darauf zurück. `MONDAY = "2026-08-17"` ist ein beliebiger
-Montag und dient ausschließlich als Anker, an dem `Intl` die DST-Offsets
-auflöst. Die Zeitzonen-Umrechnung nutzt `Intl` ohne weitere Bibliothek.
+beliebige Werte darauf zurück. Die Zeitzonen-Umrechnung nutzt `Intl` ohne
+weitere Bibliothek.
+
+**Anker.** Der Montag, gegen den alle Offsets aufgelöst werden. Die Anwendung
+setzt dafür den Montag der laufenden Woche ein, bei erzwungener Zeitregelung
+den Montag einer Woche dieser Regelung. `MONDAY = "2026-08-17"` in
+`constants.ts` ist nur noch der Vorgabewert, mit dem die Tests deterministisch
+bleiben. `buildSpans` rechnet jeden Wochentag einzeln um, eine Woche mit
+Zeitumstellung stellt die Tage danach also um eine Stunde versetzt dar.
 
 **Spans.** `buildSpans` iteriert die Tagesoffsets 0…6; die benachbarte
 gerenderte Wochenkopie zeichnet den Überhang an der Wochennaht bereits. Ein

@@ -25,6 +25,8 @@ import {
   unitAffected,
   wrap,
 } from "./domain/planning";
+import type { DstMode } from "./domain/dst";
+import { anchorFor } from "./domain/dst";
 import { fmtTime } from "./domain/time";
 import { colWidth, fitZoom, stepZoom } from "./domain/zoom";
 import { decodeState, encodeState, exportJson, importJson, readLocationState, shareLink } from "./domain/urlState";
@@ -37,6 +39,7 @@ import {
   canvasWidth,
   type BlockChip,
 } from "./ui/TimelineGrid";
+import { DstPill } from "./ui/DstPill";
 import { UnitsPanel } from "./ui/UnitsPanel";
 import { C, CONTROL_FONT_SIZE, accentButton, iconButton, microLabel, tabular } from "./ui/tokens";
 
@@ -48,7 +51,7 @@ const isWide = () => typeof window === "undefined" || window.innerWidth >= WIDE_
 function initialState(): PlannerState {
   const fromUrl = readLocationState();
   const base: PlannerState =
-    fromUrl ?? { refTz: DEFAULT_REF_TZ, winDur: 2, winStart: 22, panelOpen: true, units: [] };
+    fromUrl ?? { refTz: DEFAULT_REF_TZ, dst: "auto", winDur: 2, winStart: 22, panelOpen: true, units: [] };
   return { ...base, panelOpen: base.panelOpen && isWide() };
 }
 
@@ -73,13 +76,21 @@ export default function App() {
   const wideRef = useRef(isWide());
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const { refTz, winDur, winStart, units } = state;
+  const { refTz, dst, winDur, winStart, units } = state;
   const colw = colWidth(zoom);
 
   /* ---------------- derived state ---------------- */
 
-  const origin = useMemo(() => originFor(refTz), [refTz]);
-  const spans = useMemo(() => buildSpans(units, refTz), [units, refTz]);
+  /**
+   * The Monday every offset is resolved against. "auto" follows the calendar,
+   * so the grid shows the world as it is this week rather than as it was at
+   * some fixed date. A tab left open across a week boundary keeps its anchor
+   * until it is reloaded.
+   */
+  const anchor = useMemo(() => anchorFor(refTz, dst, Date.now()), [refTz, dst]);
+
+  const origin = useMemo(() => originFor(refTz, anchor), [refTz, anchor]);
+  const spans = useMemo(() => buildSpans(units, refTz, anchor), [units, refTz, anchor]);
   const counts = useMemo(() => hourCounts(spans, units.length), [spans, units.length]);
   const picks = useMemo(() => suggestWindows(counts, winDur), [counts, winDur]);
   const affected = useMemo(
@@ -523,6 +534,16 @@ export default function App() {
               </option>
             ))}
           </select>
+        </div>
+
+        <div style={field}>
+          <div style={microLabel}>Zeitregelung</div>
+          <DstPill
+            refTz={refTz}
+            mode={dst}
+            anchor={anchor}
+            onChange={(next: DstMode) => setState((s) => ({ ...s, dst: next }))}
+          />
         </div>
 
         <div style={field}>

@@ -255,3 +255,41 @@ describe("suggestWindows", () => {
     expect(picks[0]).toEqual({ h: 0, sum: 0 });
   });
 });
+
+describe("the anchor week decides which DST offsets apply", () => {
+  const auckland = unit("Pacific/Auckland", [{ start: "09:00", end: "17:00", days: [0] }], "Werk Auckland");
+
+  it("shifts a southern-hemisphere unit by an hour between August and January", () => {
+    // Auckland is +12 in August (NZST) and +13 in January (NZDT). Seen from
+    // UTC the same local shift therefore starts an hour earlier in January.
+    const august = buildSpans([auckland], "UTC", "2026-08-17");
+    const january = buildSpans([auckland], "UTC", "2027-01-18");
+    expect(august[0].a).toBe(-3);
+    expect(january[0].a).toBe(-4);
+    expect(january[0].b - january[0].a).toBe(august[0].b - august[0].a);
+  });
+
+  it("keeps the default anchor, so the fixed expectations above stay meaningful", () => {
+    expect(buildSpans([auckland], "UTC")).toEqual(buildSpans([auckland], "UTC", "2026-08-17"));
+  });
+
+  it("moves the days after a clock change inside the anchor week", () => {
+    // The week of 2026-10-19 contains the European autumn change on Sunday the
+    // 25th: Berlin runs on CEST from Monday to Saturday and on CET on Sunday.
+    const berlin = unit("Europe/Berlin", [{ start: "09:00", end: "17:00", days: [0, 6] }], "Werk Hamburg");
+    const spans = buildSpans([berlin], "UTC", "2026-10-19");
+    expect(spans).toHaveLength(2);
+
+    const monday = spans.find((s) => s.a < 24)!;
+    const sunday = spans.find((s) => s.a > 24)!;
+    expect(monday.a).toBe(7); // 09:00 CEST = 07:00 UTC
+    expect(sunday.a).toBe(6 * 24 + 8); // 09:00 CET = 08:00 UTC, an hour later
+  });
+
+  it("leaves a unit without daylight saving untouched by the anchor", () => {
+    const tokyo = unit("Asia/Tokyo", [{ start: "09:00", end: "17:00", days: [0] }]);
+    expect(buildSpans([tokyo], "UTC", "2026-08-17")[0].a).toBe(
+      buildSpans([tokyo], "UTC", "2027-01-18")[0].a,
+    );
+  });
+});

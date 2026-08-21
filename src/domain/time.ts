@@ -1,6 +1,24 @@
 import { JS2WD } from "./constants";
 
 /**
+ * Formatters are expensive to construct and there are only a handful of zones
+ * in play, so each one is built once. Scanning a year for DST transitions calls
+ * `tzOffsetMin` a few hundred times per zone; without the cache that dominates
+ * the work, and `buildSpans` pays for it on every keystroke too.
+ */
+function cachedFormat(cache: Map<string, Intl.DateTimeFormat>, tz: string, make: () => Intl.DateTimeFormat) {
+  let fmt = cache.get(tz);
+  if (!fmt) {
+    fmt = make();
+    cache.set(tz, fmt);
+  }
+  return fmt;
+}
+
+const offsetFormats = new Map<string, Intl.DateTimeFormat>();
+const clockFormats = new Map<string, Intl.DateTimeFormat>();
+
+/**
  * Offset of `tz` from UTC, in minutes, at the given instant.
  *
  * Implemented with `Intl.DateTimeFormat.formatToParts`: we ask what wall-clock
@@ -9,16 +27,21 @@ import { JS2WD } from "./constants";
  */
 export function tzOffsetMin(tz: string, instant: number | Date): number {
   const d = instant instanceof Date ? instant : new Date(instant);
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz,
-    hour12: false,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(d);
+  const parts = cachedFormat(
+    offsetFormats,
+    tz,
+    () =>
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: tz,
+        hour12: false,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      }),
+  ).formatToParts(d);
 
   const p: Record<string, string> = {};
   for (const part of parts) p[part.type] = part.value;
@@ -82,6 +105,20 @@ export function weekdayOf(iso: string): number {
   return JS2WD[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 }
 
+/**
+ * ISO date of the Monday of the week containing `now`, read in the device's
+ * local time — that is the week the viewer is actually in.
+ *
+ * `now` is a parameter rather than a `Date.now()` inside, so the function is
+ * a pure mapping and can be tested against fixed instants.
+ */
+export function mondayOf(now: number | Date): string {
+  const d = now instanceof Date ? now : new Date(now);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return shiftDate(iso, -weekdayOf(iso));
+}
+
 /** "09:30" -> 9.5. Returns NaN for malformed input. */
 export function hoursOf(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
@@ -97,12 +134,17 @@ export function splitHours(value: number): { h: number; mi: number } {
 
 /** Instant -> "HH:MM" in the given timezone, 24h, de-DE. */
 export function fmtTime(tz: string, instant: number): string {
-  return new Intl.DateTimeFormat("de-DE", {
-    timeZone: tz,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(new Date(instant));
+  return cachedFormat(
+    clockFormats,
+    tz,
+    () =>
+      new Intl.DateTimeFormat("de-DE", {
+        timeZone: tz,
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }),
+  ).format(new Date(instant));
 }
 
 /** True when the runtime knows this IANA zone. */

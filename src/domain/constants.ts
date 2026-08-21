@@ -19,9 +19,12 @@ export const WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as const;
 export const JS2WD = [6, 0, 1, 2, 3, 4, 5] as const;
 
 /**
- * An arbitrary Monday. Calendar dates carry no meaning in this tool — the axis
- * is a generic week. This date exists only to anchor DST offsets, i.e. to give
- * `Intl` a concrete instant to resolve each timezone against.
+ * The fallback anchor: a Monday that gives `Intl` a concrete instant to resolve
+ * each timezone against. Calendar dates carry no meaning in the UI — the axis
+ * is a generic week — but a week is not generic, because the distance between
+ * two zones changes twice a year. The app therefore anchors on the Monday of
+ * the current week, or on a week of the regime picked in the header; this
+ * constant is the deterministic default the domain tests use.
  */
 export const MONDAY = "2026-08-17";
 

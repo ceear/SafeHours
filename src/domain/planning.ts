@@ -19,9 +19,15 @@ export function wrap(h: number): number {
   return ((h % WEEK) + WEEK) % WEEK;
 }
 
-/** UTC instant of week hour 0 = Monday 00:00 in the reference timezone. */
-export function originFor(refTz: string): number {
-  const { y, m, d } = parseDate(MONDAY);
+/**
+ * UTC instant of week hour 0 = Monday 00:00 in the reference timezone.
+ *
+ * `anchor` is the Monday the week is resolved against. It decides which
+ * daylight-saving offsets apply, so the app passes the current week (or the
+ * week of a forced regime); MONDAY is the deterministic default the tests use.
+ */
+export function originFor(refTz: string, anchor: string = MONDAY): number {
+  const { y, m, d } = parseDate(anchor);
   return utcFrom(y, m, d, 0, 0, refTz);
 }
 
@@ -31,14 +37,18 @@ export function originFor(refTz: string): number {
  * Only day offsets 0…6 are iterated. Offsets -1 or +7 would duplicate the
  * blocks that overhang the week seam, because the neighbouring rendered week
  * copy already draws that overhang.
+ *
+ * Each day resolves its own offset, so an anchor week that contains a clock
+ * change renders the days after it shifted by an hour — which is what actually
+ * happens.
  */
-export function buildSpans(units: Unit[], refTz: string): Span[] {
-  const origin = originFor(refTz);
+export function buildSpans(units: Unit[], refTz: string, anchor: string = MONDAY): Span[] {
+  const origin = originFor(refTz, anchor);
   const out: Span[] = [];
 
   units.forEach((unit, ui) => {
     for (let off = 0; off <= 6; off++) {
-      const iso = shiftDate(MONDAY, off);
+      const iso = shiftDate(anchor, off);
       const wd = weekdayOf(iso);
       const { y, m, d } = parseDate(iso);
 
