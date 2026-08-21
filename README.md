@@ -46,10 +46,13 @@ zueinander mindestens die Fensterdauer Abstand, beschreiben also verschiedene
 ruhige Phasen. Ein Klick übernimmt einen Vorschlag.
 
 **Scrollen.** Das Raster scrollt horizontal endlos in beide Richtungen; die
-Label-Spalte bleibt stehen. Das Mausrad scrollt die Woche horizontal, außer
-über der Wartungsfenster-Zeile, die den Zeiger zum Setzen des Fensters
-benötigt. Wischen auf Touch-Geräten und horizontale Trackpad-Gesten bleiben
-unverändert.
+Label-Spalte bleibt stehen. Mit der Maus geht das auf zwei Wegen: das Mausrad
+scrollt die Woche seitwärts, und bei gedrückter linker Maustaste folgt das
+Raster der Bewegung. Beides gilt überall außer über der
+Wartungsfenster-Zeile, die den Zeiger zum Setzen und Ziehen des Fensters
+benötigt. Ein Ziehen löst keinen Klick aus, die Betroffen-Zeile verschiebt das
+Fenster also nicht beim Scrollen. Wischen auf Touch-Geräten und horizontale
+Trackpad-Gesten bleiben unverändert.
 
 ## Speichern und Teilen
 

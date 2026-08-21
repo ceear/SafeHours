@@ -30,7 +30,7 @@ import {
   GridHeader,
   ImpactRow,
   MaintenanceRow,
-  NO_WHEEL_ATTR,
+  NO_PAN_ATTR,
   UnitRow,
   type BlockChip,
 } from "./ui/TimelineGrid";
@@ -163,23 +163,31 @@ export default function App() {
   }, []);
 
   /**
-   * A vertical wheel scrolls the week horizontally, because the grid has no
-   * vertical axis to spend the gesture on. Registered natively rather than via
-   * onWheel: React attaches wheel listeners passively, where preventDefault is
-   * ignored and the page would scroll behind the grid.
+   * Mouse gestures for the horizontal week. Both are registered natively rather
+   * than through React props: React attaches wheel and pointer listeners
+   * passively, where preventDefault is ignored and the page would scroll or
+   * select text behind the grid.
    *
-   * Untouched: touch panning (this only handles `wheel`), trackpad gestures
-   * that already carry a horizontal delta, shift+wheel, ctrl+wheel zoom, and
-   * the maintenance row, which owns the pointer for placing the window.
+   * Wheel: a vertical wheel scrolls the week sideways, because the grid has no
+   * vertical axis to spend the gesture on.
+   *
+   * Drag: holding the left button and moving pans the week.
+   *
+   * Both skip the maintenance row, which owns the pointer for placing the
+   * window. Untouched as well: touch panning (drag is limited to `pointerType
+   * === "mouse"`, wheel never sees a finger), trackpad gestures that already
+   * carry a horizontal delta, shift+wheel and ctrl+wheel zoom.
    */
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
 
+    const excluded = (e: Event) => !!(e.target as Element | null)?.closest?.(`[${NO_PAN_ATTR}]`);
+
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.shiftKey || e.deltaY === 0) return;
       if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
-      if ((e.target as Element | null)?.closest?.(`[${NO_WHEEL_ATTR}]`)) return;
+      if (excluded(e)) return;
 
       // deltaMode 1 counts lines, 2 counts pages; both need pixels here.
       const factor = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1;
@@ -187,8 +195,74 @@ export default function App() {
       e.preventDefault();
     };
 
+    // Below this the press is still a click, above it the grid follows the mouse.
+    const PAN_THRESHOLD = 3;
+    let panId = -1;
+    let lastX = 0;
+    let panning = false;
+
+    const stopPanning = () => {
+      if (panId !== -1 && el.hasPointerCapture(panId)) el.releasePointerCapture(panId);
+      panId = -1;
+      panning = false;
+      document.body.classList.remove("is-panning");
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      // `panning` stays set until the click it swallows, so reset it here too.
+      panning = false;
+      if (e.pointerType !== "mouse" || e.button !== 0 || excluded(e)) return;
+      panId = e.pointerId;
+      lastX = e.clientX;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerId !== panId) return;
+      const dx = e.clientX - lastX;
+      if (!panning) {
+        if (Math.abs(dx) < PAN_THRESHOLD) return;
+        panning = true;
+        el.setPointerCapture(e.pointerId);
+        document.body.classList.add("is-panning");
+      }
+      lastX = e.clientX;
+      // Moving by the frame delta rather than from a remembered origin: the
+      // endless-scroll handler shifts scrollLeft by a whole week behind our
+      // back, and an absolute baseline would jump the moment it does.
+      el.scrollLeft -= dx;
+      e.preventDefault();
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerId === panId) stopPanning();
+    };
+
+    // A pan ends on the same element it started, so the click that follows
+    // would land on whatever sits under the pointer — the impact row would
+    // reposition the window after every drag.
+    const onClickCapture = (e: MouseEvent) => {
+      if (!panning) return;
+      panning = false;
+      e.stopPropagation();
+      e.preventDefault();
+    };
+
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    el.addEventListener("pointerdown", onPointerDown);
+    el.addEventListener("pointermove", onPointerMove, { passive: false });
+    el.addEventListener("pointerup", onPointerUp);
+    el.addEventListener("pointercancel", onPointerUp);
+    el.addEventListener("click", onClickCapture, true);
+
+    return () => {
+      stopPanning();
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("pointerdown", onPointerDown);
+      el.removeEventListener("pointermove", onPointerMove);
+      el.removeEventListener("pointerup", onPointerUp);
+      el.removeEventListener("pointercancel", onPointerUp);
+      el.removeEventListener("click", onClickCapture, true);
+    };
   }, []);
 
   /* ---------------- window placement ---------------- */
@@ -506,6 +580,7 @@ export default function App() {
               borderRadius: 10,
               background: C.surface,
               overscrollBehaviorX: "contain",
+              cursor: "grab",
             }}
           >
             <div style={{ position: "relative", width: CANVAS_WIDTH }}>

@@ -36,6 +36,13 @@
       button {
         font: inherit;
       }
+      /* Set while the grid is dragged: the cursor must win over the one every
+         cell declares for itself, and nothing may be selected on the way. */
+      body.is-panning,
+      body.is-panning * {
+        cursor: grabbing !important;
+        user-select: none !important;
+      }
     </style>
   </head>
   <body>
