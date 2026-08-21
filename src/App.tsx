@@ -155,10 +155,6 @@ export default function App() {
     [spans, units, colw],
   );
 
-  const summary =
-    `Fenster ${spanLabel(winStart, winDur)} · ` +
-    (affected.size ? `${affected.size} von ${units.length} betroffen` : "keine Einheit betroffen");
-
   /* ---------------- scrolling ---------------- */
 
   const weekPx = WEEK * colw;
@@ -661,9 +657,6 @@ export default function App() {
             {flash && <span style={{ fontSize: 11, color: C.freeCount }}>{flash}</span>}
           </div>
         </div>
-
-        <div style={{ flex: 1 }} />
-        <div style={{ fontSize: 12, color: C.textBody, textAlign: "right", maxWidth: 320 }}>{summary}</div>
       </div>
 
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
