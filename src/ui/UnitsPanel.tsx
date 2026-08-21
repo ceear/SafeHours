@@ -1,24 +1,46 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PAL, TZS, WD } from "../domain/constants";
 import type { Block, Unit } from "../domain/model";
 import { normaliseTime } from "../domain/time";
-import { C, accentButton, inputStyle, tabular } from "./tokens";
+import { C, CONTROL_FONT_SIZE, accentButton, iconButton, inputStyle, tabular } from "./tokens";
+
+/** Half-hour steps offered by the picker. */
+const PICKER_STEP_MIN = 30;
+const PICKER_ROW_H = 24;
+const PICKER_TIMES = Array.from({ length: (24 * 60) / PICKER_STEP_MIN }, (_, i) => {
+  const total = i * PICKER_STEP_MIN;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+});
 
 /**
- * 24-hour time field.
+ * 24-hour time field with picker.
  *
  * The design specifies `<input type="time">`, but Chrome renders that control
  * in the *browser's* locale, not the document's: on an English profile the
  * panel would show "10:00 PM" in a field sized for "22:00", clipping the
- * meridiem and displaying a time that reads as 10 in the morning. This field
- * is therefore a controlled text input that always shows HH:MM, accepts
- * "930", "9:30" or "0930", and commits on blur or Enter.
+ * meridiem and displaying a time that reads as 10 in the morning. The field is
+ * therefore a controlled text input that always shows HH:MM, accepts "930",
+ * "9:30" or "0930", and commits on blur or Enter. The button next to it opens
+ * a list of half-hour steps for picking without typing; both paths write the
+ * same normalised HH:MM.
  */
 function TimeField(props: { value: string; onCommit: (value: string) => void; label: string }) {
   const { value, onCommit, label } = props;
   const [draft, setDraft] = useState(value);
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setDraft(value), [value]);
+
+  // A click anywhere outside closes the picker.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: Event) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [open]);
 
   const commit = () => {
     const next = normaliseTime(draft, value);
@@ -26,20 +48,112 @@ function TimeField(props: { value: string; onCommit: (value: string) => void; la
     if (next !== value) onCommit(next);
   };
 
+  const choose = (next: string) => {
+    setOpen(false);
+    setDraft(next);
+    if (next !== value) onCommit(next);
+  };
+
   return (
-    <input
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-        if (e.key === "Escape") setDraft(value);
-      }}
-      inputMode="numeric"
-      maxLength={5}
-      aria-label={label}
-      style={{ ...inputStyle, ...tabular, padding: "4px 6px", flex: 1, textAlign: "center" }}
-    />
+    <div ref={boxRef} style={{ position: "relative", display: "flex", flex: 1, minWidth: 0 }}>
+      <input
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") setDraft(value);
+        }}
+        inputMode="numeric"
+        maxLength={5}
+        aria-label={label}
+        style={{
+          ...inputStyle,
+          ...tabular,
+          padding: "4px 4px",
+          flex: 1,
+          minWidth: 0,
+          textAlign: "center",
+          borderTopRightRadius: 0,
+          borderBottomRightRadius: 0,
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-label={`${label} auswählen`}
+        aria-expanded={open}
+        title={`${label} auswählen`}
+        style={{
+          border: `1px solid ${C.borderSoft}`,
+          borderLeft: "none",
+          borderRadius: "0 6px 6px 0",
+          background: open ? C.accentFill : C.surface,
+          color: open ? C.accent : C.muted,
+          width: 20,
+          fontSize: 9,
+          lineHeight: 1,
+          cursor: "pointer",
+          flex: "none",
+        }}
+      >
+        ▾
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={label}
+          ref={(node) => {
+            if (!node) return;
+            // Open on the current value instead of at midnight.
+            const i = PICKER_TIMES.indexOf(value);
+            if (i >= 0) node.scrollTop = Math.max(0, i * PICKER_ROW_H - 2 * PICKER_ROW_H);
+          }}
+          style={{
+            position: "absolute",
+            top: "calc(100% + 3px)",
+            left: 0,
+            right: 0,
+            zIndex: 6,
+            maxHeight: PICKER_ROW_H * 7,
+            overflowY: "auto",
+            background: C.surface,
+            border: `1px solid ${C.borderSoft}`,
+            borderRadius: 6,
+            boxShadow: "0 6px 16px rgba(20, 24, 31, 0.12)",
+          }}
+        >
+          {PICKER_TIMES.map((time) => {
+            const active = time === value;
+            return (
+              <button
+                key={time}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => choose(time)}
+                style={{
+                  ...tabular,
+                  display: "block",
+                  width: "100%",
+                  height: PICKER_ROW_H,
+                  border: "none",
+                  background: active ? C.accentFill : "transparent",
+                  color: active ? C.accent : C.textBody,
+                  fontSize: CONTROL_FONT_SIZE,
+                  fontWeight: active ? 600 : 400,
+                  textAlign: "center",
+                  cursor: "pointer",
+                }}
+              >
+                {time}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -76,16 +190,7 @@ export function UnitsPanel(props: {
           onClick={onToggle}
           title={open ? "Panel einklappen" : "Panel ausklappen"}
           aria-label={open ? "Panel einklappen" : "Panel ausklappen"}
-          style={{
-            border: `1px solid ${C.control}`,
-            background: C.surface,
-            color: C.textPanel,
-            borderRadius: 6,
-            width: 28,
-            height: 28,
-            cursor: "pointer",
-            flex: "none",
-          }}
+          style={iconButton(28, C.control, C.surface, C.textPanel)}
         >
           {open ? "›" : "‹"}
         </button>
@@ -140,16 +245,7 @@ export function UnitsPanel(props: {
                   onClick={() => onRemoveUnit(ui)}
                   title="Einheit löschen"
                   aria-label="Einheit löschen"
-                  style={{
-                    border: `1px solid ${C.hitDeleteBorder}`,
-                    background: C.hitDeleteFill,
-                    color: C.hitDelete,
-                    borderRadius: 6,
-                    width: 28,
-                    height: 28,
-                    cursor: "pointer",
-                    flex: "none",
-                  }}
+                  style={iconButton(28, C.hitDeleteBorder, C.hitDeleteFill, C.hitDelete)}
                 >
                   ×
                 </button>
@@ -188,22 +284,13 @@ export function UnitsPanel(props: {
                         onCommit={(start) => patchBlock(ui, bi, { start })}
                         label="Beginn"
                       />
-                      <span style={{ color: C.faint }}>–</span>
+                      <span style={{ color: C.faint, fontSize: CONTROL_FONT_SIZE, flex: "none" }}>–</span>
                       <TimeField value={block.end} onCommit={(end) => patchBlock(ui, bi, { end })} label="Ende" />
                       <button
                         onClick={() => onPatchUnit(ui, { blocks: unit.blocks.filter((_, k) => k !== bi) })}
                         title="Block entfernen"
                         aria-label="Block entfernen"
-                        style={{
-                          border: `1px solid #e6e9ed`,
-                          background: C.surface,
-                          color: C.muted,
-                          borderRadius: 6,
-                          width: 26,
-                          height: 26,
-                          cursor: "pointer",
-                          flex: "none",
-                        }}
+                        style={iconButton(26, "#e6e9ed", C.surface, C.muted)}
                       >
                         ×
                       </button>

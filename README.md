@@ -21,9 +21,11 @@ Pages.
 hat einen Namen, eine Zeitzone und beliebig viele Arbeitszeit-Blöcke
 (*+ Arbeitszeit-Block*). Ein Block besteht aus Beginn, Ende und einer eigenen
 Wochentagsauswahl — Schichten, die nur an bestimmten Tagen gelten, sind damit
-je Block abbildbar. Ein Block mit `end <= start` läuft in den Folgetag
-(`22:00–06:00`). Unterhalb von 1200 px Fensterbreite klappt das Panel
-automatisch auf 56 px ein.
+je Block abbildbar. Beginn und Ende werden im 24-Stunden-Format eingetippt
+(`930`, `9:30` und `0930` werden angenommen) oder über den Auswahlknopf am Feld
+aus einer Liste in Halbstundenschritten gewählt. Ein Block mit `end <= start`
+läuft in den Folgetag (`22:00–06:00`). Unterhalb von 1200 px Fensterbreite
+klappt das Panel automatisch auf 56 px ein.
 
 **Referenzzeitzone.** Die Auswahl *Meine Zeitzone* in der Kopfzeile bestimmt,
 in welcher Zeitzone das Raster gelesen wird. Alle Blöcke werden in diese Zone
@@ -43,8 +45,11 @@ geringsten Betroffenheit bei der eingestellten Dauer. Die Vorschläge halten
 zueinander mindestens die Fensterdauer Abstand, beschreiben also verschiedene
 ruhige Phasen. Ein Klick übernimmt einen Vorschlag.
 
-**Scrollen.** Das Raster scrollt horizontal endlos in beide Richtungen. Die
-Label-Spalte bleibt stehen.
+**Scrollen.** Das Raster scrollt horizontal endlos in beide Richtungen; die
+Label-Spalte bleibt stehen. Das Mausrad scrollt die Woche horizontal, außer
+über der Wartungsfenster-Zeile, die den Zeiger zum Setzen des Fensters
+benötigt. Wischen auf Touch-Geräten und horizontale Trackpad-Gesten bleiben
+unverändert.
 
 ## Speichern und Teilen
 

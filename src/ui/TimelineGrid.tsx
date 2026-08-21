@@ -135,6 +135,13 @@ export const GridHeader = memo(function GridHeader() {
 /* Maintenance window row                                              */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Marks a subtree the wheel-to-horizontal handler in App must leave alone.
+ * The maintenance row reacts to the pointer itself (click sets the window,
+ * drag moves the band), so the grid must not slide out from under it.
+ */
+export const NO_WHEEL_ATTR = "data-no-wheel-scroll";
+
 export function MaintenanceRow(props: {
   winStart: number;
   winDur: number;
@@ -145,7 +152,10 @@ export function MaintenanceRow(props: {
 }) {
   const { winStart, winDur, label, affected, onTrackDown, onBandDown } = props;
   return (
-    <div style={{ display: "flex", height: 34, background: C.surfaceSubtle, borderBottom: "1px solid #e9ecf0" }}>
+    <div
+      {...{ [NO_WHEEL_ATTR]: "" }}
+      style={{ display: "flex", height: 34, background: C.surfaceSubtle, borderBottom: "1px solid #e9ecf0" }}
+    >
       <div
         style={{
           ...labelCell(C.surfaceSubtle, 4),

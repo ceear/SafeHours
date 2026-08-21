@@ -101,10 +101,34 @@ export const accentButton: CSSProperties = {
   padding: "5px 10px",
 };
 
+/**
+ * Form controls inherit the document font (`font: inherit` in index.html), so
+ * without an explicit size they render at the 16px page default while the
+ * surrounding chrome sits at 11-13px. Every control therefore states its size.
+ */
+export const CONTROL_FONT_SIZE = 12;
+
 export const inputStyle: CSSProperties = {
   border: `1px solid ${C.borderSoft}`,
   borderRadius: 6,
   padding: "5px 7px",
   background: C.surface,
+  fontSize: CONTROL_FONT_SIZE,
   minWidth: 0,
 };
+
+/** Small square icon button (delete, disclosure). */
+export function iconButton(size: number, border: string, background: string, color: string): CSSProperties {
+  return {
+    border: `1px solid ${border}`,
+    background,
+    color,
+    borderRadius: 6,
+    width: size,
+    height: size,
+    fontSize: CONTROL_FONT_SIZE,
+    lineHeight: 1,
+    cursor: "pointer",
+    flex: "none",
+  };
+}

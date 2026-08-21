@@ -30,11 +30,12 @@ import {
   GridHeader,
   ImpactRow,
   MaintenanceRow,
+  NO_WHEEL_ATTR,
   UnitRow,
   type BlockChip,
 } from "./ui/TimelineGrid";
 import { UnitsPanel } from "./ui/UnitsPanel";
-import { C, accentButton, microLabel, tabular } from "./ui/tokens";
+import { C, CONTROL_FONT_SIZE, accentButton, microLabel, tabular } from "./ui/tokens";
 
 /** Below this width the units panel folds away so the grid keeps its space. */
 const WIDE_AT = 1200;
@@ -159,6 +160,35 @@ export default function App() {
       if (el.scrollLeft > 3 * WPX) el.scrollLeft -= WPX;
       else if (el.scrollLeft < WPX) el.scrollLeft += WPX;
     });
+  }, []);
+
+  /**
+   * A vertical wheel scrolls the week horizontally, because the grid has no
+   * vertical axis to spend the gesture on. Registered natively rather than via
+   * onWheel: React attaches wheel listeners passively, where preventDefault is
+   * ignored and the page would scroll behind the grid.
+   *
+   * Untouched: touch panning (this only handles `wheel`), trackpad gestures
+   * that already carry a horizontal delta, shift+wheel, ctrl+wheel zoom, and
+   * the maintenance row, which owns the pointer for placing the window.
+   */
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.shiftKey || e.deltaY === 0) return;
+      if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+      if ((e.target as Element | null)?.closest?.(`[${NO_WHEEL_ATTR}]`)) return;
+
+      // deltaMode 1 counts lines, 2 counts pages; both need pixels here.
+      const factor = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1;
+      el.scrollLeft += e.deltaY * factor;
+      e.preventDefault();
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
   /* ---------------- window placement ---------------- */
@@ -349,6 +379,7 @@ export default function App() {
               borderRadius: 6,
               padding: "5px 8px",
               background: C.surface,
+              fontSize: CONTROL_FONT_SIZE,
               minWidth: 190,
             }}
           >
@@ -381,6 +412,7 @@ export default function App() {
                 border: `1px solid ${C.control}`,
                 borderRadius: 6,
                 padding: "5px 6px",
+                fontSize: CONTROL_FONT_SIZE,
                 textAlign: "center",
               }}
             />
