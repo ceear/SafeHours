@@ -12,10 +12,12 @@ export const MIN_ZOOM = 5;
 export const MAX_ZOOM = 200;
 export const DEFAULT_ZOOM = 100;
 
-/** Weekday labels, index 0 = Monday. */
-export const WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as const;
-
-/** Date#getUTCDay() (0 = Sunday) -> WD index (0 = Monday). */
+/**
+ * Date#getUTCDay() (0 = Sunday) -> weekday index (0 = Monday).
+ *
+ * The mapping is arithmetic and lives here; the labels are text and live in
+ * src/i18n, because they differ per language.
+ */
 export const JS2WD = [6, 0, 1, 2, 3, 4, 5] as const;
 
 /**

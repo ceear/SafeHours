@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { COPIES, LEFT, WD, WEEK } from "../domain/constants";
+import { COPIES, LEFT, WEEK } from "../domain/constants";
+import { useT } from "../i18n";
 import { C, hourGrid, labelCell, microLabel, tabular } from "./tokens";
 
 const copies = Array.from({ length: COPIES }, (_, k) => k);
@@ -61,6 +62,7 @@ export const WeekendBands = memo(function WeekendBands({ colw }: { colw: number 
 /* ------------------------------------------------------------------ */
 
 export const GridHeader = memo(function GridHeader({ colw }: { colw: number }) {
+  const t = useT();
   const dayHeads: Array<{ key: string; label: string; style: CSSProperties }> = [];
   const hourLabels: Array<{ key: string; label: string; style: CSSProperties }> = [];
   const step = labelStep(colw);
@@ -70,7 +72,7 @@ export const GridHeader = memo(function GridHeader({ colw }: { colw: number }) {
       const weekend = d >= 5;
       dayHeads.push({
         key: `${k}-${d}`,
-        label: WD[d],
+        label: t.weekdaysShort[d],
         style: {
           position: "absolute",
           left: px((k * WEEK + d * 24) * colw),
@@ -135,7 +137,7 @@ export const GridHeader = memo(function GridHeader({ colw }: { colw: number }) {
             ...microLabel,
           }}
         >
-          Einheit
+          {t.grid.unitColumn}
         </div>
         <div style={{ position: "relative", width: px(trackWidth(colw)), flex: "none", background: hourGrid(colw) }}>
           <WeekendBands colw={colw} />
@@ -167,6 +169,7 @@ export const NO_PAN_ATTR = "data-no-pan";
  */
 function RowMenu(props: { checkDate: string | null; onCheckDate: () => void; onClearDate: () => void }) {
   const { checkDate, onCheckDate, onClearDate } = props;
+  const t = useT();
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -199,7 +202,7 @@ function RowMenu(props: { checkDate: string | null; onCheckDate: () => void; onC
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        title="Optionen zum Wartungsfenster"
+        title={t.grid.rowMenuTitle}
         style={{
           display: "flex",
           alignItems: "center",
@@ -215,13 +218,13 @@ function RowMenu(props: { checkDate: string | null; onCheckDate: () => void; onC
           cursor: "pointer",
         }}
       >
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>Wartungsfenster</span>
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{t.grid.maintenanceWindow}</span>
         <span style={{ fontSize: 9, opacity: 0.75 }}>▾</span>
       </button>
 
       {checkDate && (
         <span
-          title={`Geprüfter Termin: ${checkDate}`}
+          title={t.grid.checkedOn(checkDate)}
           style={{ ...tabular, fontSize: 10, color: C.accent, marginLeft: 4, whiteSpace: "nowrap" }}
         >
           {checkDate.slice(8, 10)}.{checkDate.slice(5, 7)}.
@@ -252,7 +255,7 @@ function RowMenu(props: { checkDate: string | null; onCheckDate: () => void; onC
             }}
             style={entry}
           >
-            Konkretes Datum prüfen…
+            {t.grid.checkDateItem}
           </button>
           {checkDate && (
             <button
@@ -264,7 +267,7 @@ function RowMenu(props: { checkDate: string | null; onCheckDate: () => void; onC
               }}
               style={{ ...entry, borderTop: `1px solid ${C.hairline}`, color: C.muted }}
             >
-              Datum entfernen
+              {t.grid.clearDateItem}
             </button>
           )}
         </div>
@@ -441,6 +444,7 @@ export const ImpactRow = memo(function ImpactRow(props: {
   onPick: (hour: number) => void;
 }) {
   const { colw, counts, unitCount, onPick } = props;
+  const t = useT();
   const total = Math.max(1, unitCount);
 
   const cells: Array<{ key: string; hour: number; label: string; title: string; style: CSSProperties }> = [];
@@ -452,7 +456,7 @@ export const ImpactRow = memo(function ImpactRow(props: {
         key: `${k}-${h}`,
         hour: h,
         label: cnt === 0 || colw < MIN_COUNT_PX ? "" : String(cnt),
-        title: `${cnt} von ${unitCount} Einheiten arbeiten`,
+        title: t.grid.impactCell(cnt, unitCount),
         style: {
           position: "absolute",
           left: px((k * WEEK + h) * colw),
@@ -487,8 +491,8 @@ export const ImpactRow = memo(function ImpactRow(props: {
       }}
     >
       <div style={{ ...labelCell(C.surfaceSubtle, 6), padding: "8px 12px" }}>
-        <div style={{ fontSize: 11, fontWeight: 600, color: C.textStrong }}>Betroffen</div>
-        <div style={{ fontSize: 10, color: C.mutedLight }}>Klick setzt Fenster</div>
+        <div style={{ fontSize: 11, fontWeight: 600, color: C.textStrong }}>{t.grid.impact}</div>
+        <div style={{ fontSize: 10, color: C.mutedLight }}>{t.grid.impactHint}</div>
       </div>
       <div style={{ position: "relative", width: px(trackWidth(colw)), flex: "none", height: 44 }}>
         {cells.map((c) => (

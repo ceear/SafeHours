@@ -1,254 +1,250 @@
 # SafeHours
 
-Wartungsfenster über Zeitzonen planen. Jede **Einheit** (Standort, Team) ist eine
-Zeile, die Achse ist eine sich wiederholende Woche Mo–So mit Stundenauflösung.
-Die Arbeitszeiten jeder Einheit werden aus deren Ortszeit in die Referenzzeitzone
-des Betrachters umgerechnet, sodass sichtbar wird, wo ein Fenster die wenigsten
-Standorte trifft.
+Plan maintenance windows across timezones. Every **unit** — a site, a team — is
+one row, and the axis is a repeating week from Monday to Sunday at hourly
+resolution. Each unit's working hours are converted from its own local time
+into the viewer's reference timezone, so it becomes visible where a window hits
+the fewest places.
 
-Kalenderdaten spielen keine Rolle: die Woche ist generisch und scrollt endlos in
-beide Richtungen — nach Sonntag kommt wieder Montag.
+Calendar dates play no part: the week is generic and scrolls endlessly in both
+directions — Sunday is followed by Monday again.
 
-Die Anwendung ist eine einzige, in sich geschlossene HTML-Datei ohne Backend.
-Sie läuft per Doppelklick von der Festplatte (`file://`) genauso wie auf GitHub
-Pages.
+The application is a single self-contained HTML file with no backend. It runs
+by double-clicking it from disk (`file://`) just as well as from GitHub Pages.
+The interface is available in German and English.
 
 **Live:** https://ceear.github.io/SafeHours/
 
 **Download:** [safehours.html](https://github.com/ceear/SafeHours/releases/latest/download/safehours.html)
-— die Einzeldatei zum aktuellen Stand von `main`, herunterladen und im Browser
-öffnen.
+— the single file built from the current state of `main`. Download it, open it
+in a browser, done.
 
-## Bedienung
+## Using it
 
-**Einheiten.** Das Panel rechts legt mit *+ Einheit* eine Zeile an. Jede Einheit
-hat einen Namen, eine Zeitzone und beliebig viele Arbeitszeit-Blöcke
-(*+ Arbeitszeit-Block*). Ein Block besteht aus Beginn, Ende und einer eigenen
-Wochentagsauswahl — Schichten, die nur an bestimmten Tagen gelten, sind damit
-je Block abbildbar. Beginn und Ende werden im 24-Stunden-Format eingetippt
-(`930`, `9:30` und `0930` werden angenommen) oder über den Auswahlknopf am Feld
-aus einer Liste in Halbstundenschritten gewählt. Ein Block mit `end <= start`
-läuft in den Folgetag (`22:00–06:00`). Unterhalb von 1200 px Fensterbreite
-klappt das Panel automatisch auf 56 px ein.
+**Units.** The panel on the right adds a row with *+ Unit*. Each unit has a
+name, a timezone and any number of working-hour blocks (*+ Working-hour
+block*). A block consists of a start, an end and its own weekday selection, so
+shifts that only apply on certain days are expressed per block. Start and end
+are typed on a 24-hour clock (`930`, `9:30` and `0930` are all accepted) or
+picked from a list in half-hour steps via the button on the field. A block with
+`end <= start` runs into the next day (`22:00–06:00`). Below 1200 px of window
+width the panel folds itself away to 56 px.
 
-**Referenzzeitzone.** Die Auswahl *Meine Zeitzone* in der Kopfzeile bestimmt,
-in welcher Zeitzone das Raster gelesen wird. Alle Blöcke werden in diese Zone
-umgerechnet.
+**Reference timezone.** The *My timezone* select in the header decides which
+timezone the grid is read in. All blocks are converted into it.
 
-**Zeitregelung.** Der Abstand zweier Zeitzonen ist nicht konstant: er ändert
-sich zweimal im Jahr, bei Zonen auf verschiedenen Halbkugeln um zwei Stunden.
-Die Pille neben der Zeitzonenauswahl nennt die Regelung, gegen die gerechnet
-wird — *Sommerzeit*, *Winterzeit* oder *Keine Umstellung* —, jeweils mit dem
-zugehörigen UTC-Offset. Vorgabe ist *Automatisch*: das Raster folgt der
-laufenden Woche. Über das Dropdown lässt sich stattdessen Sommer- oder
-Winterzeit erzwingen, um ein Fenster zu planen, das erst im anderen Halbjahr
-läuft; die Pille ist dann abgesetzt dargestellt. Der Mouse-over nennt die
-aktuelle Annahme und beide Umstellungstermine des laufenden Kalenderjahres in
-der Referenzzeitzone. Kennt die Referenzzeitzone keine Umstellung, meldet die
-Pille das und ist nicht bedienbar — Einheiten in anderen Zonen stellen
-davon unabhängig um.
+**Clock regime.** The distance between two timezones is not constant: it moves
+twice a year, and by two hours when the zones sit on different hemispheres. The
+pill next to the timezone select names the regime being computed against —
+*Daylight saving time*, *Standard time* or *No clock change* — each with its
+UTC offset. The default is *Automatic*: the grid follows the current week. The
+dropdown forces daylight saving or standard time instead, which is how a window
+is planned for the other half of the year; the pill is then set off visually.
+Its tooltip states the current assumption and both clock changes of the running
+calendar year in the reference timezone. If the reference timezone has no clock
+change, the pill says so and cannot be operated — units in other zones still
+switch independently of it.
 
-**Fenster setzen.** Ein Klick auf die Fensterspur oder auf die Betroffen-Zeile
-setzt das Wartungsfenster auf die angeklickte Stunde; das Band lässt sich
-außerdem ziehen. Die Fensterdauer wird in der Kopfzeile in Stunden angegeben
-(1 bis 72).
+**Setting the window.** A click on the window track or on the impact row places
+the maintenance window on the hour clicked; the band can also be dragged. The
+window length is given in hours in the header, from 1 to 72.
 
-**Konkretes Datum prüfen.** Das Label *Wartungsfenster* links in der
-Fensterzeile öffnet ein Menü mit *Konkretes Datum prüfen*. Der Dialog rechnet
-das Fenster gegen einen echten Kalendertermin: je Einheit die Ortszeit an
-diesem Tag, der Abstand zur Referenzzeitzone und ob sie betroffen ist, jeweils
-mit den Abweichungen gegenüber der Wochenansicht. Zusätzlich listet er
-unaufgefordert die Termine der nächsten zwölf Monate, an denen die
-Wochenansicht nicht gilt — ein Klick übernimmt einen davon in die Prüfung.
+**Checking a concrete date.** The *Maintenance window* label on the left of the
+window row opens a menu holding *Check a concrete date*. The dialog computes
+the window against a real calendar date: per unit its local time on that day,
+its distance to the reference timezone and whether it is hit, each with the
+deviations from the weekly view. It also lists, unprompted, the dates in the
+next twelve months on which the weekly view does not hold — one click adopts
+one of them into the check.
 
-Nötig ist das, weil Zonen ihren Abstand nicht ganzjährig halten. Berlin und
-New York stellen gemeinsam um und liegen deshalb fast immer sechs Stunden
-auseinander; zwischen dem 8. und 29. März 2026 sind es aber fünf, weil die USA
-bereits umgestellt haben und Europa noch nicht. Ein Fenster, das in der
-Wochenansicht frei aussieht, trifft in diesen Wochen einen Standort. Das
-geprüfte Datum lässt sich am Fenster merken und wandert dann im Link und im
-JSON-Export mit; das Raster selbst bleibt die generische Woche.
+This is needed because zones do not keep their distance all year. Berlin and
+New York switch together and are therefore almost always six hours apart; from
+8 to 29 March 2026 they are five, because the US has switched and Europe has
+not. A window that looks clear in the weekly view hits a site during those
+weeks. A checked date can be remembered on the window, and then travels in the
+link and in the JSON export; the grid itself stays the generic week.
 
-**Betroffen-Zeile.** Unter dem Raster steht je Stunde die Anzahl der Einheiten,
-die zu dieser Stunde arbeiten. Die Zusammenfassung nennt Lage, Dauer und die
-Zahl der vom aktuellen Fenster betroffenen Einheiten.
+**Impact row.** Below the grid stands, per hour, the number of units working
+at that hour, shaded from clear to fully occupied.
 
-**Vorschläge.** *Beste Fenster der Woche* zeigt drei Startzeiten mit der
-geringsten Betroffenheit bei der eingestellten Dauer. Die Vorschläge halten
-zueinander mindestens die Fensterdauer Abstand, beschreiben also verschiedene
-ruhige Phasen. Ein Klick übernimmt einen Vorschlag.
+**Suggestions.** *Quietest windows of the week* shows three start times with
+the lowest impact at the configured length. The suggestions keep at least the
+window length apart from one another, so they describe different quiet phases.
+A click adopts one.
 
-**Ansicht.** Die Gruppe *Ansicht* in der Kopfzeile skaliert nur das Raster,
-nicht die Seite — der Browser-Zoom bleibt unberührt. *Ganze Woche* rechnet den
-Zoom so aus, dass die vollen 168 Stunden auf die gerade verfügbare Breite
-passen, und hält ihn beim Ändern der Fensterbreite oder beim Ein- und
-Ausklappen des Panels nach. *Standard* setzt auf 100 % zurück, die Knöpfe *−*
-und *+* verstellen ihn in Schritten von 5 Prozentpunkten zwischen 5 % und
-200 %; der erste Druck verlässt die automatische Einpassung. Gezoomt wird um
-die Mitte der Ansicht. Je enger die Spalten stehen, desto weniger
-Stundenbeschriftungen zeichnet der Kopf, und unterhalb lesbarer Breite entfallen
-die Zahlen in der Betroffen-Zeile zugunsten der Farbabstufung. Der Zoom gehört
-zum Bildschirm, nicht zum Plan, und steckt deshalb weder im Link noch im
-JSON-Export.
+**View.** The *View* group in the header scales the grid only, not the page —
+the browser's own zoom is untouched. *Whole week* solves the zoom so that all
+168 hours fit the currently available width, and keeps it solved as the window
+is resized or the panel folds. *Default* returns to 100%; *−* and *+* change it
+in steps of 5 percentage points between 5% and 200%, and the first press leaves
+the automatic fit. Zooming keeps the hour at the centre of the view in place.
+The narrower the columns, the fewer hour labels the header draws, and below
+legible width the numbers in the impact row give way to the colour ramp.
 
-**Scrollen.** Das Raster scrollt horizontal endlos in beide Richtungen; die
-Label-Spalte bleibt stehen. Mit der Maus geht das auf zwei Wegen: das Mausrad
-scrollt die Woche seitwärts, und bei gedrückter linker Maustaste folgt das
-Raster der Bewegung. Beides gilt überall außer über der
-Wartungsfenster-Zeile, die den Zeiger zum Setzen und Ziehen des Fensters
-benötigt. Ein Ziehen löst keinen Klick aus, die Betroffen-Zeile verschiebt das
-Fenster also nicht beim Scrollen. Wischen auf Touch-Geräten und horizontale
-Trackpad-Gesten bleiben unverändert.
+**Language.** The globe button at the right end of the header switches between
+German and English. The initial choice follows the browser and is not stored,
+because the page keeps nothing in the browser; switching applies to the current
+session.
 
-## Speichern und Teilen
+**Scrolling.** The grid scrolls horizontally and endlessly in both directions;
+the label column stays put. With a mouse there are two ways: the wheel scrolls
+the week sideways, and holding the left button makes the grid follow the
+pointer. Both work everywhere except over the maintenance window row, which
+needs the pointer for placing and dragging the window. A drag raises no click,
+so the impact row does not move the window while scrolling. Swiping on touch
+devices and horizontal trackpad gestures are unchanged.
 
-Der vollständige Planungszustand steckt im Fragment der Adresse. Es gibt keine
-Datenbank, kein Konto und keinen Browser-Speicher.
+## Saving and sharing
 
-* **Link kopieren** legt den Plan als Fragment an die Adresse
-  (`…/SafeHours/#MX5FdXJvcGUv…`). Wer den Link öffnet, sieht denselben Plan
-  inklusive Fensterlage und -dauer.
-* Die Adresse aktualisiert sich beim Arbeiten entprellt per
-  `history.replaceState`; Lesezeichen und Neuladen funktionieren dadurch.
-* **Export** schreibt eine `safehours.json`, **Import** liest sie wieder ein.
+The complete planning state sits in the fragment of the address. There is no
+database, no account and no browser storage.
 
-Das Fragment einer URL wird clientseitig aufgelöst und vom Browser nicht
-mitgesendet; die Seite selbst stellt zur Laufzeit keine Netzwerkanfragen
-(durchgesetzt per Content-Security-Policy mit `connect-src 'none'`). Der Plan
-steckt damit vollständig im Link — wer den Link hat, hat die Daten. Die
-base64url-Kodierung hält Namen aus der Klartext-Anzeige der Adresszeile heraus
-und ist keine Verschlüsselung.
+* **Copy link** puts the plan into the address as a fragment
+  (`…/SafeHours/#MX5FdXJvcGUv…`). Opening the link shows the same plan,
+  including the window's position and length.
+* The address updates itself while working, debounced, via
+  `history.replaceState`; bookmarks and reloads therefore work.
+* **Export** writes a `safehours.json`, **Import** reads it back.
 
-### Format des Fragments
+A URL fragment is resolved client-side and is not sent by the browser; the page
+itself makes no network requests at runtime (enforced by a Content-Security-Policy
+with `connect-src 'none'`). The plan therefore sits entirely in the link —
+whoever holds the link holds the data. The base64url encoding keeps names out
+of the plain-text display of the address bar and is not encryption.
 
-Vor der base64url-Kodierung:
+### Fragment format
+
+Before the base64url encoding:
 
 ```
-3~<refTz>~<dst>~<datum>~<winDur>~<winStart>~<panelOpen>~<unit>;<unit>;…
-dst   := a | s | w                     automatisch | Sommer | Winter
-datum := JJJJMMTT | ""                 geprüfter Termin, leer wenn keiner
+3~<refTz>~<dst>~<date>~<winDur>~<winStart>~<panelOpen>~<unit>;<unit>;…
+dst   := a | s | w                     automatic | summer | winter
+date  := YYYYMMDD | ""                 the checked date, empty when none
 unit  := <name>|<tz>|<block>,<block>,…
-block := HHMM-HHMM-<tagesmaske>        Bit 0 = Montag … Bit 6 = Sonntag
+block := HHMM-HHMM-<daymask>           bit 0 = Monday … bit 6 = Sunday
 ```
 
-Ältere Fassungen werden weiterhin gelesen: Version 2 kannte `<datum>` nicht,
-Version 1 weder `<datum>` noch `<dst>`. Beide ergeben die Vorgaben, die sie
-immer bedeutet haben.
+Earlier versions are still read: version 2 had no `<date>`, version 1 had
+neither it nor `<dst>`. Both resolve to the defaults they always meant.
 
-Vier Einheiten ergeben rund 300 Zeichen. Beim Einlesen wird jedes Feld geprüft:
-unbekannte Zeitzonen fallen auf `UTC` zurück, `winDur` wird auf 1…72 geklemmt,
-eine unbekannte Zeitregelung und ein unplausibles Datum auf leer, kaputte
-Blöcke werden verworfen.
+Four units come to roughly 300 characters. Every field is validated on the way
+in: unknown timezones fall back to `UTC`, `winDur` is clamped to 1…72, an
+unknown clock regime and an implausible date fall back to empty, and broken
+blocks are dropped.
 
-## Entwicklung
+## Development
 
 ```bash
 npm install
-npm run dev      # Entwicklungsserver
-npm test         # Fachlogik-Tests (Vitest), 91 Tests
-npm run build    # -> dist/index.html, eine einzelne Datei
+npm run dev      # development server
+npm test         # domain tests (Vitest), 100 tests
+npm run build    # -> dist/index.html, a single file
 ```
 
-Vite + React + TypeScript, gebaut mit `vite-plugin-singlefile` zu genau einer
-`dist/index.html`. React ist die einzige Laufzeit-Abhängigkeit.
+Vite + React + TypeScript, built with `vite-plugin-singlefile` into exactly one
+`dist/index.html`. React is the only runtime dependency.
 
 ```
 src/
-  domain/            reine Fachlogik, kein DOM, kein React
-    constants.ts     Geometrie, Wochentage, Zeitzonenliste, Farbpalette
-    time.ts          tzOffsetMin, utcFrom, Datums- und Formathelfer
-    model.ts         Typen (Unit, Block, PlannerState)
+  domain/            pure logic, no DOM, no React
+    constants.ts     geometry, weekday mapping, timezone list, colour palette
+    time.ts          tzOffsetMin, utcFrom, date and format helpers
+    model.ts         types (Unit, Block, PlannerState)
     planning.ts      buildSpans, isBusy, hourCounts, unitAffected, suggestWindows
-    concrete.ts      Prüfung des Fensters gegen ein Kalenderdatum, Terminsuche
-    dst.ts           Umstellungstermine, geltende Regelung, Wahl der Ankerwoche
-    urlState.ts      Kodierung des Plans für URL-Fragment und JSON-Datei
-    zoom.ts          Spaltenbreite je Zoomstufe, Einpassung, 5er-Schritte
-    __tests__/       Tests
+    concrete.ts      checking the window against a calendar date, scanning a year
+    dst.ts           clock changes, the regime in force, choosing the anchor week
+    urlState.ts      encoding the plan for the URL fragment and the JSON file
+    zoom.ts          column width per zoom level, fitting, 5-point steps
+    __tests__/       tests
+  i18n/
+    strings.ts       every visible string, in German and English
+    index.tsx        language context and the useT hook
   ui/
-    tokens.ts        Design-Tokens (Farben, Schriftgrößen, Radien)
-    DateCheckDialog.tsx  Bericht zu einem konkreten Termin
-    DstPill.tsx      Anzeige und Wahl der angenommenen Zeitregelung
-    TimelineGrid.tsx Kopfzeilen, Fensterspur, Einheiten-Zeilen, Betroffen-Zeile
-    UnitsPanel.tsx   rechtes Panel inkl. 24-Stunden-Zeitfeld
-  App.tsx            Zustand, abgeleitete Werte, Scroll-Loop, Drag, Datenaktionen
+    tokens.ts        design tokens (colours, font sizes, radii)
+    DateCheckDialog.tsx  the report for a concrete date
+    DstPill.tsx      display and choice of the assumed clock regime
+    LangToggle.tsx   language switch
+    TimelineGrid.tsx headers, window track, unit rows, impact row
+    UnitsPanel.tsx   the right-hand panel including the 24-hour time field
+  App.tsx            state, derived values, scroll loop, drag, data actions
 ```
 
-`src/domain` ist ohne Browser testbar, `src/ui` enthält keine Fachlogik.
+`src/domain` is testable without a browser and holds no text; `src/ui` holds no
+domain logic.
 
-### Fachlogik
+### Domain logic
 
-**Woche.** `origin` ist der UTC-Zeitpunkt von Montag 00:00 in der
-Referenzzeitzone. Jede Stunde der Woche ist eine Zahl 0…167; `wrap()` faltet
-beliebige Werte darauf zurück. Die Zeitzonen-Umrechnung nutzt `Intl` ohne
-weitere Bibliothek.
+**Week.** `origin` is the UTC instant of Monday 00:00 in the reference
+timezone. Every hour of the week is a number from 0 to 167; `wrap()` folds
+arbitrary values back onto it. Timezone conversion uses `Intl` without a
+further library.
 
-**Anker.** Der Montag, gegen den alle Offsets aufgelöst werden. Die Anwendung
-setzt dafür den Montag der laufenden Woche ein, bei erzwungener Zeitregelung
-den Montag einer Woche dieser Regelung. `MONDAY = "2026-08-17"` in
-`constants.ts` ist nur noch der Vorgabewert, mit dem die Tests deterministisch
-bleiben. `buildSpans` rechnet jeden Wochentag einzeln um, eine Woche mit
-Zeitumstellung stellt die Tage danach also um eine Stunde versetzt dar.
+**Anchor.** The Monday all offsets are resolved against. The application uses
+the Monday of the current week, or the Monday of a week of the forced regime.
+`MONDAY = "2026-08-17"` in `constants.ts` is only the default that keeps the
+tests deterministic. `buildSpans` converts each weekday separately, so an
+anchor week containing a clock change shows the days after it shifted by an
+hour.
 
-**Spans.** `buildSpans` iteriert die Tagesoffsets 0…6; die benachbarte
-gerenderte Wochenkopie zeichnet den Überhang an der Wochennaht bereits. Ein
-Block mit `end <= start` reicht über 168 hinaus.
+**Spans.** `buildSpans` iterates day offsets 0…6; the neighbouring rendered
+week copy already draws the overhang at the week seam. A block with
+`end <= start` reaches beyond 168.
 
-**Belegung.** `isBusy` prüft `t − 168`, `t` und `t + 168`, damit ein Span über
-einer Wochennaht von beiden Seiten gesehen wird. Aufrufer übergeben
-`Stunde + 0.5`, testen also die Mitte des Stundenkorbs.
+**Occupancy.** `isBusy` checks `t − 168`, `t` and `t + 168`, so a span hanging
+over a week seam is seen from both sides. Callers pass `hour + 0.5`, testing
+the middle of the hour bucket.
 
-**Vorschläge.** Für jede Startstunde wird die Summe der betroffenen Einheiten
-über die Fensterdauer gebildet, aufsteigend sortiert (bei Gleichstand gewinnt
-die frühere Stunde) und gierig ausgewählt, wobei zwischen zwei Vorschlägen
-mindestens `winDur` Stunden zirkulärer Abstand liegen.
+**Suggestions.** For every start hour the number of affected units across the
+window length is summed, sorted ascending (an earlier hour wins a tie) and then
+picked greedily, keeping at least `winDur` hours of circular distance between
+two suggestions.
 
-### Geometrie
+### Geometry
 
-Die Werte in `src/domain/constants.ts` bilden den Rasterkontrakt. Sie gelten
-bei 100 % Zoom; alle Breiten des Rasters leiten sich aus der Spaltenbreite ab,
-die der Zoom zur Laufzeit skaliert.
+The values in `src/domain/constants.ts` form the grid contract. They hold at
+100% zoom; every width in the grid derives from the column width, which the
+zoom scales at runtime.
 
-| Größe | Wert bei 100 % |
+| Quantity | Value at 100% |
 |---|---|
-| `COLW` — eine Stunde | 26 px |
-| `LEFT` — Label-Spalte | 186 px, `box-sizing: border-box` auf jeder Label-Zelle |
-| `WEEK` | 168 Stunden |
-| `COPIES` | 5 gerenderte Wochenkopien |
-| `WPX` | 4368 px pro Woche |
+| `COLW` — one hour | 26 px |
+| `LEFT` — label column | 186 px, `box-sizing: border-box` on every label cell |
+| `WEEK` | 168 hours |
+| `COPIES` | 5 rendered week copies |
+| `WPX` | 4368 px per week |
 | Canvas | 186 + 5 × 4368 = 22026 px |
 
-Die Stundenlinien sind ein `repeating-linear-gradient` statt DOM-Knoten; unter
-6 px Spaltenbreite entfallen sie, weil die Linien dann dichter stünden als sie
-breit sind.
+The hour lines are a `repeating-linear-gradient` rather than DOM nodes; below
+6 px of column width they are dropped, because the lines would then stand
+closer together than they are wide.
 
-**Endlos-Scroll.** Fünf identische Wochenkopien; bei jedem Scroll-Event
-(gedrosselt per `requestAnimationFrame`) wird `scrollLeft` um genau eine
-Wochenbreite verschoben, sobald es über deren dreifachen Wert steigt oder
-darunter fällt. Weil die Kopien identisch sind, ist der Sprung unsichtbar.
-Startposition: `2 × Wochenbreite + winStart × Spaltenbreite − 120`. Das
-Verschieben per Maus rechnet mit dem Delta pro Frame, weil dieser Sprung eine
-gemerkte Ausgangsposition entwerten würde.
+**Endless scroll.** Five identical week copies; on every scroll event
+(throttled with `requestAnimationFrame`) `scrollLeft` is shifted by exactly one
+week width as soon as it rises above three times that value or falls below it.
+Because the copies are identical the jump is invisible. Starting position:
+`2 × week width + winStart × column width − 120`. Dragging with the mouse works
+from the per-frame delta, because that jump would invalidate a remembered
+origin.
 
 ## Deployment
 
-`.github/workflows/deploy.yml` baut bei jedem Push auf `main` (bzw. `master`),
-lässt die Tests laufen und prüft, dass `dist/` aus genau einer Datei ohne
-externe Referenzen besteht. Das Ergebnis geht an zwei Ziele:
+`.github/workflows/deploy.yml` builds on every push to `main` (or `master`),
+runs the tests and checks that `dist/` consists of exactly one file with no
+external references. The result goes to two places:
 
 * **GitHub Pages** — https://ceear.github.io/SafeHours/
-* **Release `latest`** — die gebaute Datei hängt als `safehours.html` an einem
-  fortlaufenden Release. Der Downloadlink bleibt konstant:
+* **Release `latest`** — the built file is attached as `safehours.html` to a
+  rolling release. Its download URL stays constant:
   `https://github.com/ceear/SafeHours/releases/latest/download/safehours.html`.
-  Release und Tag werden bei jedem Lauf neu angelegt, damit der Tag auf dem
-  Commit steht, aus dem die Datei gebaut wurde.
+  Release and tag are recreated on every run, so the tag points at the commit
+  the file was built from.
 
-Pull Requests werden gebaut und getestet, aber weder veröffentlicht noch
-released.
+Pull requests are built and tested, but neither published nor released.
 
-Einmalig einzurichten: *Settings → Pages → Build and deployment → Source:
-GitHub Actions*. Danach erscheint jede Änderung an `main` nach etwa einer
-Minute unter der Pages-Adresse.
+One-time setup: *Settings → Pages → Build and deployment → Source: GitHub
+Actions*. After that every change to `main` appears at the Pages address after
+about a minute.
 
-## Lizenz
+## Licence
 
-MIT — siehe [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).

@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import type { DstMode } from "../domain/dst";
 import { anchorInstant, dstTransitions, hasDst, regimeAt } from "../domain/dst";
 import { tzOffsetMin } from "../domain/time";
+import type { Strings } from "../i18n";
+import { useT } from "../i18n";
 import { C, CONTROL_FONT_SIZE, tabular } from "./tokens";
 
-const MODES: Array<{ mode: DstMode; label: string }> = [
-  { mode: "auto", label: "Automatisch (laufende Woche)" },
-  { mode: "summer", label: "Sommerzeit" },
-  { mode: "winter", label: "Winterzeit" },
+const MODES: Array<{ mode: DstMode; label: (t: Strings) => string }> = [
+  { mode: "auto", label: (t) => t.dst.modeAuto },
+  { mode: "summer", label: (t) => t.dst.modeSummer },
+  { mode: "winter", label: (t) => t.dst.modeWinter },
 ];
-
-const REGIME_LABEL = { summer: "Sommerzeit", winter: "Winterzeit", none: "Keine Umstellung" } as const;
 
 /** 120 -> "UTC+2", 330 -> "UTC+5:30", -240 -> "UTC-4". */
 function offsetLabel(min: number): string {
@@ -21,8 +21,8 @@ function offsetLabel(min: number): string {
   return `UTC${sign}${h}${m ? `:${String(m).padStart(2, "0")}` : ""}`;
 }
 
-function fmtMoment(tz: string, instant: number): string {
-  return new Intl.DateTimeFormat("de-DE", { timeZone: tz, dateStyle: "short", timeStyle: "short" }).format(
+function fmtMoment(locale: string, tz: string, instant: number): string {
+  return new Intl.DateTimeFormat(locale, { timeZone: tz, dateStyle: "short", timeStyle: "short" }).format(
     new Date(instant),
   );
 }
@@ -38,6 +38,7 @@ function fmtMoment(tz: string, instant: number): string {
  */
 export function DstPill(props: { refTz: string; mode: DstMode; anchor: string; onChange: (mode: DstMode) => void }) {
   const { refTz, mode, anchor, onChange } = props;
+  const t = useT();
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -56,18 +57,18 @@ export function DstPill(props: { refTz: string; mode: DstMode; anchor: string; o
   const regime = regimeAt(refTz, instant);
   const offset = offsetLabel(tzOffsetMin(refTz, instant));
 
-  const label = `${REGIME_LABEL[regime]} · ${offset}`;
+  const regimeLabel = { summer: t.dst.summer, winter: t.dst.winter, none: t.dst.none }[regime];
+  const label = `${regimeLabel} · ${offset}`;
 
-  const dates = dstTransitions(refTz, year)
-    .map((t) => `${t.toMin > t.fromMin ? "Sommerzeit" : "Winterzeit"} ab ${fmtMoment(refTz, t.at)}`)
+  const changes = dstTransitions(refTz, year)
+    .map((change) =>
+      t.dst.changeAt(change.toMin > change.fromMin ? t.dst.summer : t.dst.winter, fmtMoment(t.locale, refTz, change.at)),
+    )
     .join(" · ");
 
   const title = switches
-    ? `Aktuelle Annahme: ${REGIME_LABEL[regime]} (${offset}), ` +
-      `${mode === "auto" ? "automatisch aus der laufenden Woche" : "manuell gewählt"}. ` +
-      `Im Kalenderjahr ${year}: ${dates}.`
-    : `${refTz} kennt ${year} keine Zeitumstellung. Ganzjährig ${offset}. ` +
-      `Einheiten in anderen Zonen stellen davon unabhängig um.`;
+    ? t.dst.assumption(regimeLabel, offset, mode === "auto" ? t.dst.sourceAuto : t.dst.sourceManual, year, changes)
+    : t.dst.noChange(refTz, year, offset);
 
   // A forced regime is set off from the automatic one, so an override that has
   // been left behind cannot be mistaken for the current state of the world.
@@ -80,7 +81,7 @@ export function DstPill(props: { refTz: string; mode: DstMode; anchor: string; o
         onClick={() => switches && setOpen((o) => !o)}
         disabled={!switches}
         aria-expanded={open}
-        aria-label="Angenommene Zeitregelung"
+        aria-label={t.dst.aria}
         title={title}
         style={{
           ...tabular,
@@ -105,7 +106,7 @@ export function DstPill(props: { refTz: string; mode: DstMode; anchor: string; o
       {open && (
         <div
           role="listbox"
-          aria-label="Angenommene Zeitregelung"
+          aria-label={t.dst.aria}
           style={{
             position: "absolute",
             top: "calc(100% + 4px)",
@@ -144,7 +145,7 @@ export function DstPill(props: { refTz: string; mode: DstMode; anchor: string; o
                   cursor: "pointer",
                 }}
               >
-                {entry.label}
+                {entry.label(t)}
               </button>
             );
           })}

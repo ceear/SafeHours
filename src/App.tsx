@@ -12,7 +12,6 @@ import {
   MIN_ZOOM,
   PAL,
   TZS,
-  WD,
   WEEK,
 } from "./domain/constants";
 import type { PlannerState, Unit } from "./domain/model";
@@ -29,6 +28,8 @@ import type { DstMode } from "./domain/dst";
 import { anchorFor } from "./domain/dst";
 import { fmtTime } from "./domain/time";
 import { colWidth, fitZoom, stepZoom } from "./domain/zoom";
+import type { Lang } from "./i18n";
+import { LangProvider, initialLang, useT } from "./i18n";
 import { decodeState, encodeState, exportJson, importJson, readLocationState, shareLink } from "./domain/urlState";
 import {
   GridHeader,
@@ -41,6 +42,7 @@ import {
 } from "./ui/TimelineGrid";
 import { DateCheckDialog } from "./ui/DateCheckDialog";
 import { DstPill } from "./ui/DstPill";
+import { LangToggle } from "./ui/LangToggle";
 import { UnitsPanel } from "./ui/UnitsPanel";
 import { C, CONTROL_FONT_SIZE, accentButton, iconButton, microLabel, tabular } from "./ui/tokens";
 
@@ -64,7 +66,23 @@ function initialState(): PlannerState {
   return { ...base, panelOpen: base.panelOpen && isWide() };
 }
 
+/**
+ * The language lives above the tree so every component can read it from
+ * context. It follows the browser and is deliberately not persisted: the page
+ * stores nothing, and keeping it out of the fragment means a shared link opens
+ * in the recipient's language rather than the sender's.
+ */
 export default function App() {
+  const [lang, setLang] = useState<Lang>(initialLang);
+  return (
+    <LangProvider lang={lang}>
+      <Planner lang={lang} onLang={setLang} />
+    </LangProvider>
+  );
+}
+
+function Planner({ lang, onLang }: { lang: Lang; onLang: (lang: Lang) => void }) {
+  const t = useT();
   const [state, setState] = useState<PlannerState>(initialState);
   const [flash, setFlash] = useState<string>("");
 
@@ -112,8 +130,8 @@ export default function App() {
 
   const at = useCallback((hour: number) => origin + wrap(hour) * HOUR_MS, [origin]);
   const hourLabel = useCallback(
-    (hour: number) => `${WD[Math.floor(wrap(hour) / 24)]} ${fmtTime(refTz, at(hour))}`,
-    [at, refTz],
+    (hour: number) => `${t.weekdaysShort[Math.floor(wrap(hour) / 24)]} ${fmtTime(refTz, at(hour))}`,
+    [at, refTz, t],
   );
   const spanLabel = useCallback(
     (hour: number, dur: number) => `${hourLabel(hour)}–${fmtTime(refTz, origin + (wrap(hour) + dur) * HOUR_MS)}`,
@@ -138,7 +156,7 @@ export default function App() {
             chips.push({
               key: `${k}-${si}`,
               label: s.local,
-              title: `${unit.name} · ${s.local} Ortszeit (${unit.tz})`,
+              title: t.grid.chipTitle(unit.name, s.local, unit.tz),
               style: {
                 position: "absolute",
                 left: ca * colw + 1,
@@ -164,7 +182,7 @@ export default function App() {
         }
         return chips;
       }),
-    [spans, units, colw],
+    [spans, units, colw, t],
   );
 
   /* ---------------- scrolling ---------------- */
@@ -305,6 +323,12 @@ export default function App() {
     };
   }, []);
 
+  // The document itself is part of the interface: tab title and lang attribute.
+  useEffect(() => {
+    document.title = t.documentTitle;
+    document.documentElement.lang = t.htmlLang;
+  }, [t]);
+
   /* ---------------- zoom ---------------- */
 
   // Track width available right now: the viewport minus the sticky label column.
@@ -402,7 +426,7 @@ export default function App() {
           ...s.units,
           {
             id: Date.now(),
-            name: "Neue Einheit",
+            name: t.panel.newUnitName,
             tz: s.refTz,
             blocks: [{ start: "09:00", end: "17:00", days: [0, 1, 2, 3, 4] }],
           },
@@ -458,7 +482,7 @@ export default function App() {
     const link = shareLink(state);
     try {
       await navigator.clipboard.writeText(link);
-      say("Link kopiert");
+      say(t.flash.linkCopied);
     } catch {
       // Clipboard API needs a secure context; fall back to a selection copy.
       const ta = document.createElement("textarea");
@@ -469,7 +493,7 @@ export default function App() {
       ta.select();
       const ok = document.execCommand("copy");
       document.body.removeChild(ta);
-      say(ok ? "Link kopiert" : "Kopieren nicht möglich");
+      say(ok ? t.flash.linkCopied : t.flash.copyFailed);
     }
   }, [state, say]);
 
@@ -488,12 +512,12 @@ export default function App() {
       if (!file) return;
       try {
         const next = importJson(JSON.parse(await file.text()));
-        if (!next) return say("Datei nicht lesbar");
+        if (!next) return say(t.flash.fileUnreadable);
         setState({ ...next, panelOpen: next.panelOpen && isWide() });
         goTo(next.winStart);
-        say("Plan geladen");
+        say(t.flash.planLoaded);
       } catch {
-        say("Datei nicht lesbar");
+        say(t.flash.fileUnreadable);
       }
     },
     [goTo, say],
@@ -517,16 +541,16 @@ export default function App() {
         }}
       >
         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <div style={{ fontSize: 15, fontWeight: 650, letterSpacing: "-0.01em" }}>Planungsübersicht Arbeitszeiten</div>
-          <div style={{ fontSize: 11, color: C.muted }}>Wochenraster Mo–So, endlos scrollbar</div>
+          <div style={{ fontSize: 15, fontWeight: 650, letterSpacing: "-0.01em" }}>{t.header.title}</div>
+          <div style={{ fontSize: 11, color: C.muted }}>{t.header.subtitle}</div>
         </div>
 
         <div style={field}>
-          <div style={microLabel}>Meine Zeitzone</div>
+          <div style={microLabel}>{t.header.myZone}</div>
           <select
             value={refTz}
             onChange={(e) => setState((s) => ({ ...s, refTz: e.target.value }))}
-            aria-label="Referenzzeitzone"
+            aria-label={t.header.myZoneAria}
             style={{
               border: `1px solid ${C.control}`,
               borderRadius: 6,
@@ -545,7 +569,7 @@ export default function App() {
         </div>
 
         <div style={field}>
-          <div style={microLabel}>Zeitregelung</div>
+          <div style={microLabel}>{t.header.dstRegime}</div>
           <DstPill
             refTz={refTz}
             mode={dst}
@@ -555,7 +579,7 @@ export default function App() {
         </div>
 
         <div style={field}>
-          <div style={microLabel}>Fensterdauer</div>
+          <div style={microLabel}>{t.header.windowLength}</div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <input
               type="number"
@@ -569,7 +593,7 @@ export default function App() {
                   winDur: Math.max(MIN_DUR, Math.min(MAX_DUR, Math.round(+e.target.value) || MIN_DUR)),
                 }))
               }
-              aria-label="Fensterdauer in Stunden"
+              aria-label={t.header.windowLengthAria}
               style={{
                 width: 56,
                 border: `1px solid ${C.control}`,
@@ -579,24 +603,24 @@ export default function App() {
                 textAlign: "center",
               }}
             />
-            <span style={{ fontSize: 12, color: C.muted }}>h</span>
+            <span style={{ fontSize: 12, color: C.muted }}>{t.header.hourUnit}</span>
             <button
               onClick={() => picks.length && pick(picks[0].h)}
               style={{ ...accentButton, height: 30, padding: "0 10px" }}
             >
-              Bestes Fenster
+              {t.header.bestWindow}
             </button>
           </div>
         </div>
 
         <div style={field}>
-          <div style={microLabel}>Ansicht</div>
+          <div style={microLabel}>{t.header.view}</div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button
               onClick={() => zoomBy(-1)}
               disabled={zoom <= MIN_ZOOM}
-              title="Verkleinern"
-              aria-label="Verkleinern"
+              title={t.header.zoomOut}
+              aria-label={t.header.zoomOut}
               style={{ ...iconButton(30, C.control, C.surface, C.textPanel), opacity: zoom <= MIN_ZOOM ? 0.4 : 1 }}
             >
               −
@@ -610,8 +634,8 @@ export default function App() {
             <button
               onClick={() => zoomBy(1)}
               disabled={zoom >= MAX_ZOOM}
-              title="Vergrößern"
-              aria-label="Vergrößern"
+              title={t.header.zoomIn}
+              aria-label={t.header.zoomIn}
               style={{ ...iconButton(30, C.control, C.surface, C.textPanel), opacity: zoom >= MAX_ZOOM ? 0.4 : 1 }}
             >
               +
@@ -619,7 +643,7 @@ export default function App() {
             <button
               onClick={() => setFitWeek(true)}
               aria-pressed={fitWeek}
-              title="Die ganze Woche auf die verfügbare Breite legen"
+              title={t.header.fitWeekTitle}
               style={{
                 ...accentButton,
                 height: 30,
@@ -628,7 +652,7 @@ export default function App() {
                 color: fitWeek ? C.surface : C.accent,
               }}
             >
-              Ganze Woche
+              {t.header.fitWeek}
             </button>
             <button
               onClick={() => {
@@ -636,25 +660,25 @@ export default function App() {
                 setZoom(DEFAULT_ZOOM);
               }}
               aria-pressed={!fitWeek && zoom === DEFAULT_ZOOM}
-              title="Auf 100 % zurücksetzen"
+              title={t.header.standardTitle}
               style={{ ...accentButton, height: 30, padding: "0 10px" }}
             >
-              Standard
+              {t.header.standard}
             </button>
           </div>
         </div>
 
         <div style={field}>
-          <div style={microLabel}>Plan</div>
+          <div style={microLabel}>{t.header.plan}</div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <button onClick={copyLink} style={{ ...accentButton, height: 30, padding: "0 10px" }} title="Der Link enthält den gesamten Plan im Adress-Fragment">
-              Link kopieren
+            <button onClick={copyLink} style={{ ...accentButton, height: 30, padding: "0 10px" }} title={t.header.copyLinkTitle}>
+              {t.header.copyLink}
             </button>
             <button onClick={download} style={{ ...accentButton, height: 30, padding: "0 10px" }}>
-              Export
+              {t.header.exportJson}
             </button>
             <button onClick={() => fileRef.current?.click()} style={{ ...accentButton, height: 30, padding: "0 10px" }}>
-              Import
+              {t.header.importJson}
             </button>
             <input
               ref={fileRef}
@@ -669,6 +693,9 @@ export default function App() {
             {flash && <span style={{ fontSize: 11, color: C.freeCount }}>{flash}</span>}
           </div>
         </div>
+
+        <div style={{ flex: 1 }} />
+        <LangToggle lang={lang} onChange={onLang} />
       </div>
 
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
@@ -683,7 +710,7 @@ export default function App() {
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <div style={{ ...microLabel, fontSize: 11 }}>Beste Fenster der Woche</div>
+            <div style={{ ...microLabel, fontSize: 11 }}>{t.grid.suggestions}</div>
             {picks.map((candidate) => {
               const hit = affectedUnits(spans, units.length, candidate.h, winDur);
               return (
@@ -704,7 +731,7 @@ export default function App() {
                   }}
                 >
                   <span style={{ ...tabular, fontWeight: 600 }}>{spanLabel(candidate.h, winDur)}</span>
-                  <span style={{ color: C.freeMuted }}>{hit.size === 0 ? "frei" : `${hit.size} betroffen`}</span>
+                  <span style={{ color: C.freeMuted }}>{hit.size === 0 ? t.grid.free : t.grid.affectedCount(hit.size)}</span>
                 </button>
               );
             })}
@@ -751,7 +778,7 @@ export default function App() {
                     hit={hit}
                     localWindow={
                       `${fmtTime(unit.tz, at(winStart))}–${fmtTime(unit.tz, origin + (winStart + winDur) * HOUR_MS)}` +
-                      (hit ? " · betroffen" : " · frei")
+                      (hit ? t.grid.localWindowHit : t.grid.localWindowFree)
                     }
                     chips={chipsByUnit[ui]}
                     winStart={winStart}

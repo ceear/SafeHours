@@ -3,12 +3,11 @@ import type { DateCheck, ScanHit } from "../domain/concrete";
 import { checkDate, scanYear } from "../domain/concrete";
 import type { Unit } from "../domain/model";
 import { weekdayOf } from "../domain/time";
+import { useT } from "../i18n";
 import { C, accentButton, inputStyle, tabular } from "./tokens";
 
-const WD_LONG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
-
-const fmtDate = (iso: string) =>
-  new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
+const fmtDate = (locale: string, iso: string) =>
+  new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric" }).format(
     new Date(`${iso}T12:00:00Z`),
   );
 
@@ -47,6 +46,7 @@ export function DateCheckDialog(props: {
   onClose: () => void;
 }) {
   const { units, refTz, winStart, winDur, genericAnchor, date, onApply, onClose } = props;
+  const t = useT();
   const [draft, setDraft] = useState(date ?? todayIso());
 
   useEffect(() => {
@@ -91,7 +91,7 @@ export function DateCheckDialog(props: {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Konkretes Datum prüfen"
+        aria-label={t.check.title}
         style={{
           background: C.surface,
           border: `1px solid ${C.border}`,
@@ -107,25 +107,23 @@ export function DateCheckDialog(props: {
         }}
       >
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-          <div style={{ fontSize: 15, fontWeight: 650 }}>Konkretes Datum prüfen</div>
+          <div style={{ fontSize: 15, fontWeight: 650 }}>{t.check.title}</div>
           <button onClick={onClose} style={{ ...accentButton, height: 28 }}>
-            Schließen
+            {t.check.close}
           </button>
         </div>
 
         <div style={{ fontSize: 12, color: C.textBody, lineHeight: 1.55 }}>
-          Das Raster plant eine sich wiederholende Woche. Zeitzonen halten ihren Abstand aber nicht
-          das ganze Jahr: zwischen den Umstellungsterminen zweier Zonen verschiebt er sich. Hier wird
-          das Fenster gegen ein echtes Datum gerechnet.
+          {t.check.intro}
         </div>
 
         {units.length === 0 ? (
-          <div style={{ fontSize: 12, color: C.muted }}>Noch keine Einheiten angelegt — es gibt nichts zu prüfen.</div>
+          <div style={{ fontSize: 12, color: C.muted }}>{t.check.noUnits}</div>
         ) : (
           <>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <label style={{ fontSize: 12, color: C.textSoft }} htmlFor="checkdate">
-                Fenster am oder nach
+                {t.check.dateLabel}
               </label>
               <input
                 id="checkdate"
@@ -136,7 +134,12 @@ export function DateCheckDialog(props: {
               />
               {result && (
                 <span style={{ ...tabular, fontSize: 12, color: C.textStrong }}>
-                  → {WD_LONG[weekdayOf(result.date)]}, {fmtDate(result.date)}, {result.refLocal} ({refTz})
+                  {t.check.resolved(
+                    t.weekdaysLong[weekdayOf(result.date)],
+                    fmtDate(t.locale, result.date),
+                    result.refLocal,
+                    refTz,
+                  )}
                 </span>
               )}
             </div>
@@ -155,17 +158,18 @@ export function DateCheckDialog(props: {
               >
                 {deviates ? (
                   <>
-                    <strong>An diesem Termin gilt die Wochenansicht nicht.</strong>
-                    {added.length > 0 && <div>Zusätzlich betroffen: {added.map(nameOf).join(", ")}</div>}
-                    {removed.length > 0 && <div>Doch nicht betroffen: {removed.map(nameOf).join(", ")}</div>}
+                    <strong>{t.check.verdictDeviates}</strong>
+                    {added.length > 0 && <div>{t.check.alsoAffected(added.map(nameOf).join(", "))}</div>}
+                    {removed.length > 0 && <div>{t.check.notAffected(removed.map(nameOf).join(", "))}</div>}
                     {result.shifted.length > 0 && (
-                      <div>Anderer Abstand zur Referenzzeitzone: {result.shifted.map(nameOf).join(", ")}</div>
+                      <div>{t.check.shiftedDistance(result.shifted.map(nameOf).join(", "))}</div>
                     )}
                   </>
                 ) : (
                   <strong>
-                    An diesem Termin gilt die Wochenansicht unverändert
-                    {result.hit.length === 0 ? " — keine Einheit betroffen." : `, betroffen: ${result.hit.map(nameOf).join(", ")}.`}
+                    {result.hit.length === 0
+                      ? t.check.verdictHoldsFree
+                      : t.check.verdictHoldsHit(result.hit.map(nameOf).join(", "))}
                   </strong>
                 )}
               </div>
@@ -175,10 +179,10 @@ export function DateCheckDialog(props: {
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                 <thead>
                   <tr style={{ color: C.mutedLight, textAlign: "left" }}>
-                    <th style={{ padding: "4px 6px", fontWeight: 600 }}>Einheit</th>
-                    <th style={{ padding: "4px 6px", fontWeight: 600 }}>Ortszeit des Fensters</th>
-                    <th style={{ padding: "4px 6px", fontWeight: 600 }}>Abstand</th>
-                    <th style={{ padding: "4px 6px", fontWeight: 600 }}>Status</th>
+                    <th style={{ padding: "4px 6px", fontWeight: 600 }}>{t.check.colUnit}</th>
+                    <th style={{ padding: "4px 6px", fontWeight: 600 }}>{t.check.colLocal}</th>
+                    <th style={{ padding: "4px 6px", fontWeight: 600 }}>{t.check.colDistance}</th>
+                    <th style={{ padding: "4px 6px", fontWeight: 600 }}>{t.check.colStatus}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -193,10 +197,12 @@ export function DateCheckDialog(props: {
                         <td style={{ padding: "5px 6px", ...tabular }}>{u.local}</td>
                         <td style={{ padding: "5px 6px", ...tabular, color: moved ? C.hitLocal : C.textBody }}>
                           {relLabel(u.relMin)}
-                          {moved && <span style={{ color: C.mutedLight }}> statt {relLabel(u.genericRelMin)}</span>}
+                          {moved && (
+                            <span style={{ color: C.mutedLight }}>{t.check.insteadOf(relLabel(u.genericRelMin))}</span>
+                          )}
                         </td>
                         <td style={{ padding: "5px 6px", color: u.affected ? C.hitText : C.freeCount }}>
-                          {u.affected ? "betroffen" : "frei"}
+                          {u.affected ? t.check.affected : t.check.free}
                         </td>
                       </tr>
                     );
@@ -207,19 +213,17 @@ export function DateCheckDialog(props: {
 
             <div>
               <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 6 }}>
-                Termine im nächsten Jahr, an denen die Wochenansicht nicht gilt
+                {t.check.scanTitle}
               </div>
               {hits.length === 0 ? (
-                <div style={{ fontSize: 12, color: C.freeCount }}>
-                  Keine. Alle beteiligten Zonen halten ganzjährig denselben Abstand zur Referenzzeitzone.
-                </div>
+                <div style={{ fontSize: 12, color: C.freeCount }}>{t.check.scanClear}</div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   {hits.map((hit) => (
                     <button
                       key={hit.fromDate}
                       onClick={() => setDraft(hit.fromDate)}
-                      title="Dieses Datum in die Prüfung übernehmen"
+                      title={t.check.scanPick}
                       style={{
                         border: `1px solid ${C.borderFaint}`,
                         background: C.surfaceSunken,
@@ -233,13 +237,13 @@ export function DateCheckDialog(props: {
                     >
                       <span style={{ ...tabular, fontWeight: 600 }}>
                         {hit.weeks === 1
-                          ? fmtDate(hit.fromDate)
-                          : `${fmtDate(hit.fromDate)} – ${fmtDate(hit.toDate)} (${hit.weeks} Termine)`}
+                          ? fmtDate(t.locale, hit.fromDate)
+                          : t.check.scanRange(fmtDate(t.locale, hit.fromDate), fmtDate(t.locale, hit.toDate), hit.weeks)}
                       </span>
-                      {hit.added.length > 0 && <span> · zusätzlich betroffen: {hit.added.map(nameOf).join(", ")}</span>}
-                      {hit.removed.length > 0 && <span> · doch frei: {hit.removed.map(nameOf).join(", ")}</span>}
+                      {hit.added.length > 0 && <span>{t.check.scanAlsoAffected(hit.added.map(nameOf).join(", "))}</span>}
+                      {hit.removed.length > 0 && <span>{t.check.scanNowFree(hit.removed.map(nameOf).join(", "))}</span>}
                       {hit.added.length === 0 && hit.removed.length === 0 && hit.shifted.length > 0 && (
-                        <span> · verschobener Abstand: {hit.shifted.map(nameOf).join(", ")}</span>
+                        <span>{t.check.scanShifted(hit.shifted.map(nameOf).join(", "))}</span>
                       )}
                     </button>
                   ))}
@@ -250,7 +254,7 @@ export function DateCheckDialog(props: {
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
               {date && (
                 <button onClick={() => onApply(null)} style={{ ...accentButton, height: 30 }}>
-                  Datum entfernen
+                  {t.check.clearDate}
                 </button>
               )}
               <button
@@ -264,14 +268,11 @@ export function DateCheckDialog(props: {
                   opacity: result ? 1 : 0.4,
                 }}
               >
-                Datum am Fenster merken
+                {t.check.keepDate}
               </button>
             </div>
 
-            <div style={{ fontSize: 11, color: C.muted, lineHeight: 1.5 }}>
-              Ein gemerktes Datum wandert im Link und im JSON-Export mit. Das Raster selbst bleibt die
-              generische Woche — das Datum hält nur fest, welcher Termin geprüft wurde.
-            </div>
+            <div style={{ fontSize: 11, color: C.muted, lineHeight: 1.5 }}>{t.check.footnote}</div>
           </>
         )}
       </div>

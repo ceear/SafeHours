@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { PAL, TZS, WD } from "../domain/constants";
+import { PAL, TZS } from "../domain/constants";
 import type { Block, Unit } from "../domain/model";
 import { normaliseTime } from "../domain/time";
+import { useT } from "../i18n";
 import { C, CONTROL_FONT_SIZE, accentButton, iconButton, inputStyle, tabular } from "./tokens";
 
 /** Half-hour steps offered by the picker. */
@@ -26,6 +27,7 @@ const PICKER_TIMES = Array.from({ length: (24 * 60) / PICKER_STEP_MIN }, (_, i) 
  */
 function TimeField(props: { value: string; onCommit: (value: string) => void; label: string }) {
   const { value, onCommit, label } = props;
+  const t = useT();
   const [draft, setDraft] = useState(value);
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -81,9 +83,9 @@ function TimeField(props: { value: string; onCommit: (value: string) => void; la
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        aria-label={`${label} auswählen`}
+        aria-label={t.panel.pickTime(label)}
         aria-expanded={open}
-        title={`${label} auswählen`}
+        title={t.panel.pickTime(label)}
         style={{
           border: `1px solid ${C.borderSoft}`,
           borderLeft: "none",
@@ -166,6 +168,7 @@ export function UnitsPanel(props: {
   onRemoveUnit: (index: number) => void;
 }) {
   const { units, open, onToggle, onAdd, onPatchUnit, onRemoveUnit } = props;
+  const t = useT();
 
   const patchBlock = (ui: number, bi: number, patch: Partial<Block>) =>
     onPatchUnit(ui, {
@@ -188,17 +191,17 @@ export function UnitsPanel(props: {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
         <button
           onClick={onToggle}
-          title={open ? "Panel einklappen" : "Panel ausklappen"}
-          aria-label={open ? "Panel einklappen" : "Panel ausklappen"}
+          title={open ? t.panel.collapse : t.panel.expand}
+          aria-label={open ? t.panel.collapse : t.panel.expand}
           style={iconButton(28, C.control, C.surface, C.textPanel)}
         >
           {open ? "›" : "‹"}
         </button>
         {open && (
           <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, justifyContent: "space-between" }}>
-            <div style={{ fontSize: 13, fontWeight: 650 }}>Einheiten</div>
+            <div style={{ fontSize: 13, fontWeight: 650 }}>{t.panel.units}</div>
             <button onClick={onAdd} style={accentButton}>
-              + Einheit
+              {t.panel.addUnit}
             </button>
           </div>
         )}
@@ -208,8 +211,9 @@ export function UnitsPanel(props: {
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {units.length === 0 && (
             <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.5 }}>
-              Noch keine Einheiten. Mit <strong style={{ color: C.textStrong }}>+ Einheit</strong> einen Standort
-              anlegen, Zeitzone wählen und Arbeitszeit-Blöcke ergänzen.
+              {t.panel.emptyBefore}
+              <strong style={{ color: C.textStrong }}>{t.panel.emptyAction}</strong>
+              {t.panel.emptyAfter}
             </div>
           )}
 
@@ -238,13 +242,13 @@ export function UnitsPanel(props: {
                 <input
                   value={unit.name}
                   onChange={(e) => onPatchUnit(ui, { name: e.target.value })}
-                  aria-label="Name der Einheit"
+                  aria-label={t.panel.unitName}
                   style={{ ...inputStyle, flex: 1, fontWeight: 600 }}
                 />
                 <button
                   onClick={() => onRemoveUnit(ui)}
-                  title="Einheit löschen"
-                  aria-label="Einheit löschen"
+                  title={t.panel.deleteUnit}
+                  aria-label={t.panel.deleteUnit}
                   style={iconButton(28, C.hitDeleteBorder, C.hitDeleteFill, C.hitDelete)}
                 >
                   ×
@@ -254,7 +258,7 @@ export function UnitsPanel(props: {
               <select
                 value={unit.tz}
                 onChange={(e) => onPatchUnit(ui, { tz: e.target.value })}
-                aria-label="Zeitzone der Einheit"
+                aria-label={t.panel.unitZone}
                 style={inputStyle}
               >
                 {(TZS.includes(unit.tz) ? TZS : [unit.tz, ...TZS]).map((tz) => (
@@ -282,14 +286,14 @@ export function UnitsPanel(props: {
                       <TimeField
                         value={block.start}
                         onCommit={(start) => patchBlock(ui, bi, { start })}
-                        label="Beginn"
+                        label={t.panel.blockStart}
                       />
                       <span style={{ color: C.faint, fontSize: CONTROL_FONT_SIZE, flex: "none" }}>–</span>
-                      <TimeField value={block.end} onCommit={(end) => patchBlock(ui, bi, { end })} label="Ende" />
+                      <TimeField value={block.end} onCommit={(end) => patchBlock(ui, bi, { end })} label={t.panel.blockEnd} />
                       <button
                         onClick={() => onPatchUnit(ui, { blocks: unit.blocks.filter((_, k) => k !== bi) })}
-                        title="Block entfernen"
-                        aria-label="Block entfernen"
+                        title={t.panel.deleteBlock}
+                        aria-label={t.panel.deleteBlock}
                         style={iconButton(26, "#e6e9ed", C.surface, C.muted)}
                       >
                         ×
@@ -298,7 +302,7 @@ export function UnitsPanel(props: {
 
                     {/* Weekdays belong to the block, not to the unit. */}
                     <div style={{ display: "flex", gap: 3 }}>
-                      {WD.map((label, d) => {
+                      {t.weekdaysShort.map((label, d) => {
                         const on = block.days.includes(d);
                         const weekend = d >= 5;
                         return (
@@ -345,7 +349,7 @@ export function UnitsPanel(props: {
                     fontSize: 12,
                   }}
                 >
-                  + Arbeitszeit-Block
+                  {t.panel.addBlock}
                 </button>
               </div>
             </div>
